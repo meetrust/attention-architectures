@@ -114,8 +114,8 @@ export function Routes({ onOpen }: { onOpen: (groupId: string) => void }) {
                 <li key={fam.id} style={cvar(fam.id)}>
                   <span className="nm"><i className="fam-dot" aria-hidden="true" style={cvar(fam.id)} />{glue(fam.name)}</span>
                   <span className="tr" role="img" aria-label={`${fam.name}：${groups} 组用过，其中 ${latest} 组的最新版本仍在使用`}>
-                    <motion.span className="any" style={{ width: `${(groups / SCALE) * 100}%`, height: "100%" }} initial={{ scaleX: 0.12 }} whileInView={{ scaleX: 1 }} viewport={{ once: true }} />
-                    <motion.span className="now" style={{ width: `${(latest / SCALE) * 100}%`, height: "100%" }} initial={{ scaleX: 0.12 }} whileInView={{ scaleX: 1 }} viewport={{ once: true }} />
+                    <span className="any" style={{ width: `${(groups / SCALE) * 100}%` }} />
+                    <span className="now" style={{ width: `${(latest / SCALE) * 100}%` }} />
                   </span>
                   <span className="vl" aria-hidden="true"><b>{latest}</b><span> / {groups}</span></span>
                 </li>

@@ -8,29 +8,14 @@
  *   4. 连线：等两端实体都到位后再画出来；画完的连线按 flow（个 / 秒）持续发出数据包。
  *
  * Tight Surface 原则 9：SVG 只画线和形状，所有文字是叠在上面的 HTML；坐标是容器实测的 px，不靠 viewBox 缩放。
- * 原则 3：一种缓动、一种时长（与 tokens.css 的 --ease / --dur 一致），先后顺序靠延迟编排；入场 rise 上移 14px、
- *        柱 grow 从 12% 展开，与 Design System“动效”一节相同。
+ * 原则 11（“动效”一节）：时长、缓动、入场位移与起始不透明度、展开比例、错峰都从 tokens.css 读取（src/motion.ts）；
+ *        进入的实体等到自己那一拍才出现，从 enter-opacity 开始；一组错峰的总延迟不超过 stagger-max。
  * 原则 5：减少动效时 goTo 直接跳到终态，不发数据包。WCAG 2.2.2：数据包持续流动，setPaused 让它停在原地，
- *        页面上每张图下方都有“暂停流动”按钮。
+ *        由首屏 FIG.01 上方的全页“暂停动画”按钮控制（PauseMotion）。
  */
 
-/** --ease: cubic-bezier(.2, .7, .2, 1) 的 JS 版本：二分求出 x 对应的参数，再算 y。 */
-const EASE = (x: number) => {
-  if (x <= 0) return 0;
-  if (x >= 1) return 1;
-  const bez = (t: number, p1: number, p2: number) => 3 * (1 - t) * (1 - t) * t * p1 + 3 * (1 - t) * t * t * p2 + t * t * t;
-  let lo = 0, hi = 1, t = x;
-  for (let i = 0; i < 20; i++) {
-    if (bez(t, 0.2, 0.2) < x) lo = t; else hi = t;
-    t = (lo + hi) / 2;
-  }
-  return bez(t, 0.7, 1);
-};
-const DUR = 280; // --dur: .28s
-const RISE = 14; // 入场上移的距离，与 Design System 的 rise 一致
-const GROW = 0.12; // 柱从 12% 高度展开，与 Design System 的 grow 一致
-const STAGGER = 24; // 进入的实体之间错开的毫秒数
-const LINK_STAGGER = 18; // 新连线之间错开的毫秒数
+import { cubicBezier, motionTokens } from "../motion";
+
 const SPEED = 110; // 数据包速度，px / 秒
 
 /** 标签锚点：c 居中；b 在形状下方居中；tl 在上方左对齐；bl / br 在下方左 / 右对齐（贴边时用，不出画面） */
@@ -77,7 +62,7 @@ export interface Scene {
 }
 
 type Geo = { x: number; y: number; w: number; h: number; o: number };
-interface Tween<T> { from: T; to: T; start: number; delay: number; remove?: boolean }
+interface Tween<T> { from: T; to: T; start: number; delay: number; remove?: boolean; /** 等待开始前不显示 */ hide?: boolean }
 interface Ent { id: string; spec: EntSpec; cur: Geo; tw: Tween<Geo> | null; shape: SVGRectElement | null; label: HTMLSpanElement | null }
 interface Link {
   id: string; spec: LinkSpec; el: SVGPathElement; len: number;
@@ -92,6 +77,9 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const sameGeo = (a: EntSpec, b: EntSpec) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 
 export class SceneEngine {
+  /** 动效 token（毫秒、px、比例），创建时读一次 */
+  private t = motionTokens();
+  private ease = cubicBezier(this.t.ease);
   private svg: SVGSVGElement;
   private gBack: SVGGElement;
   private gLinks: SVGGElement;
@@ -177,9 +165,13 @@ export class SceneEngine {
     }
 
     // 编排：退出 → 移动 → 进入（错峰）→ 连线
+    const { dur: DUR, enterShift, enterOpacity, growFrom: GROW } = this.t;
+    // 错峰间隔取 stagger；一组的总延迟超过 stagger-max 时按比例压缩
+    const step = (n: number) => (n > 1 ? Math.min(this.t.stagger, this.t.staggerMax / (n - 1)) : 0);
+    const enterStep = step(entering.length);
     const tMove = exiting.length || linkExit.length ? DUR * 0.7 : 0;
     const tEnter = tMove + (moved.length ? DUR * 0.7 : 0);
-    const enterEnd = entering.length ? tEnter + (entering.length - 1) * STAGGER + DUR : tEnter;
+    const enterEnd = entering.length ? tEnter + (entering.length - 1) * enterStep + DUR : tEnter;
     const ready: Record<string, number> = {};
 
     for (const e of exiting) {
@@ -193,13 +185,13 @@ export class SceneEngine {
     }
     entering.forEach(([id, spec], i) => {
       const to = { ...this.geo(spec), o: 1 };
-      const from = { ...to, o: 0 };
-      // grow 从 12% 展开：等待错峰的这段时间里保持透明，展开时一起淡入，不提前露出一截
+      const from = { ...to, o: enterOpacity };
+      // grow 从 grow-from 展开；还没轮到时不显示（hide），轮到时从 enter-opacity 开始，不提前露出一截
       if (spec.enter === "grow") { from.y = to.y + to.h * (1 - GROW); from.h = to.h * GROW; }
-      else if (spec.enter !== "fade") from.y = to.y + RISE;
-      const e = this.addEnt(id, spec, from);
-      const delay = tEnter + i * STAGGER;
-      e.tw = { from, to, start: now, delay };
+      else if (spec.enter !== "fade") from.y = to.y + enterShift;
+      const e = this.addEnt(id, spec, { ...from, o: 0 });
+      const delay = tEnter + i * enterStep;
+      e.tw = { from, to, start: now, delay, hide: true };
       ready[id] = delay + DUR;
     });
 
@@ -208,6 +200,7 @@ export class SceneEngine {
       this.dropPackets(l.id);
     }
     let j = 0;
+    const linkStep = step(Object.keys(scene.links).filter((id) => !this.links.has(id)).length);
     for (const [id, spec] of Object.entries(scene.links)) {
       const l = this.links.get(id);
       if (l) {
@@ -218,12 +211,12 @@ export class SceneEngine {
         continue;
       }
       const nl = this.addLink(id, spec);
-      const delay = Math.max(ready[spec.from] ?? 0, ready[spec.to] ?? 0, enterEnd - DUR * 0.3) + j * LINK_STAGGER;
+      const delay = Math.max(ready[spec.from] ?? 0, ready[spec.to] ?? 0, enterEnd - DUR * 0.3) + j * linkStep;
       j += 1;
-      const from = spec.enter === "fade" ? { draw: 1, o: 0 } : { draw: 0, o: 1 };
+      const from = spec.enter === "fade" ? { draw: 1, o: enterOpacity } : { draw: 0, o: 1 };
       nl.draw = from.draw;
-      nl.o = from.o;
-      nl.tw = { from, to: { draw: 1, o: 1 }, start: now, delay };
+      nl.o = spec.enter === "fade" ? 0 : from.o;
+      nl.tw = { from, to: { draw: 1, o: 1 }, start: now, delay, hide: spec.enter === "fade" };
     }
 
     if (instant) this.snap();
@@ -342,11 +335,12 @@ export class SceneEngine {
       const tw = e.tw;
       if (!tw) continue;
       busy = true;
-      const p = Math.min(1, Math.max(0, (now - tw.start - tw.delay) / DUR));
-      const k = EASE(p);
+      const p = Math.min(1, Math.max(0, (now - tw.start - tw.delay) / this.t.dur));
+      const k = this.ease(p);
       e.cur = {
         x: lerp(tw.from.x, tw.to.x, k), y: lerp(tw.from.y, tw.to.y, k),
-        w: lerp(tw.from.w, tw.to.w, k), h: lerp(tw.from.h, tw.to.h, k), o: lerp(tw.from.o, tw.to.o, k),
+        w: lerp(tw.from.w, tw.to.w, k), h: lerp(tw.from.h, tw.to.h, k),
+        o: tw.hide && now < tw.start + tw.delay ? 0 : lerp(tw.from.o, tw.to.o, k),
       };
       if (p >= 1) {
         e.tw = null;
@@ -357,10 +351,10 @@ export class SceneEngine {
       const tw = l.tw;
       if (!tw) continue;
       busy = true;
-      const p = Math.min(1, Math.max(0, (now - tw.start - tw.delay) / DUR));
-      const k = EASE(p);
+      const p = Math.min(1, Math.max(0, (now - tw.start - tw.delay) / this.t.dur));
+      const k = this.ease(p);
       l.draw = lerp(tw.from.draw, tw.to.draw, k);
-      l.o = lerp(tw.from.o, tw.to.o, k);
+      l.o = tw.hide && now < tw.start + tw.delay ? 0 : lerp(tw.from.o, tw.to.o, k);
       if (p >= 1) {
         l.tw = null;
         if (tw.remove) this.removeLink(l);

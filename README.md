@@ -76,6 +76,7 @@ npm run lint       # 规范检查 · Kumo and icon rules
 src/data.ts                  唯一数据源 · single source of the page data
 src/components/              页面各节 · page sections
 src/scene/                   动画场景引擎与 FIG.01、02、04 的画面 · scene engine and figure scenes
+src/motion.ts                动效参数，从 tokens.css 读取 · motion tokens read from tokens.css
 src/tight-surface/           Tight Surface 设计 token 与组件样式 · design tokens and component styles
 src/kumo-ts/                 Kumo 适配层与 ESLint 规则 · Kumo adapter and lint rules
 scripts/check-data.mjs       数据自检 · data self-check

@@ -5,15 +5,33 @@ import { SceneEngine, type Scene } from "../scene/engine";
 import { TsButton } from "../kumo-ts/adapters";
 
 /**
- * 数据包流动的暂停状态，全页共用：任一张图下方的按钮都会让三张动画图一起停下或继续（WCAG 2.2.2）。
- * 减少动效时本来就没有流动，按钮不显示。
+ * 全页暂停（Tight Surface PauseMotion，WCAG 2.2.2）：一个按钮停住全页的循环，也就是三张图里持续流动的数据包。
+ * 状态同时写到 html[data-motion="paused"] 并派发 ts:motion：样式表里带 data-loop 的循环和监听这个事件的脚本一起停下。
+ * 按钮放在第一张会动的图（首屏 FIG.01）上方；减少动效时没有循环，按钮不显示。
  */
-const FlowPause = React.createContext({ paused: false, setPaused: (_: boolean) => {} });
+const MotionPause = React.createContext({ paused: false, setPaused: (_: boolean) => {} });
 
-export function FlowPauseProvider({ children }: { children: React.ReactNode }) {
+export function MotionPauseProvider({ children }: { children: React.ReactNode }) {
   const [paused, setPaused] = React.useState(false);
+  React.useEffect(() => {
+    const html = document.documentElement;
+    if (paused) html.dataset.motion = "paused";
+    else delete html.dataset.motion;
+    window.dispatchEvent(new CustomEvent("ts:motion", { detail: { paused } }));
+  }, [paused]);
   const value = React.useMemo(() => ({ paused, setPaused }), [paused]);
-  return <FlowPause.Provider value={value}>{children}</FlowPause.Provider>;
+  return <MotionPause.Provider value={value}>{children}</MotionPause.Provider>;
+}
+
+export function MotionPauseButton() {
+  const reduce = !!useReducedMotion();
+  const { paused, setPaused } = React.useContext(MotionPause);
+  if (reduce) return null;
+  return (
+    <TsButton className="motion-pause" data-motion-pause onClick={() => setPaused(!paused)} icon={paused ? <Play /> : <Pause />}>
+      {paused ? "继续动画" : "暂停动画"}
+    </TsButton>
+  );
 }
 
 /**
@@ -40,7 +58,7 @@ export function SceneStage({ build, sceneKey, height, label, onPick, className =
   const [width, setWidth] = React.useState(0);
   const lastWidth = React.useRef(0);
   const reduce = !!useReducedMotion();
-  const { paused, setPaused } = React.useContext(FlowPause);
+  const { paused } = React.useContext(MotionPause);
 
   React.useEffect(() => {
     const el = host.current!;
@@ -75,22 +93,13 @@ export function SceneStage({ build, sceneKey, height, label, onPick, className =
   }, [sceneKey, width]);
 
   return (
-    <div className="scene">
-      <div
-        ref={host}
-        className={`scene-stage ${className}`.trim()}
-        data-pickable={onPick ? "true" : undefined}
-        role="img"
-        aria-label={label}
-        style={{ ...style, height }}
-      />
-      {reduce ? null : (
-        <div className="scene-bar">
-          <TsButton onClick={() => setPaused(!paused)} icon={paused ? <Play /> : <Pause />}>
-            {paused ? "继续流动" : "暂停流动"}
-          </TsButton>
-        </div>
-      )}
-    </div>
+    <div
+      ref={host}
+      className={`scene-stage ${className}`.trim()}
+      data-pickable={onPick ? "true" : undefined}
+      role="img"
+      aria-label={label}
+      style={{ ...style, height }}
+    />
   );
 }

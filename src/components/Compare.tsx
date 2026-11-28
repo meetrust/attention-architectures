@@ -6,6 +6,7 @@ import { FAM, GROUPS, groupFamilies } from "../data";
 import { X } from "lucide-react";
 import { FamDots, RouteArrow, Tail, glue } from "./common";
 import { stageFams } from "./Routes";
+import { motionTokens } from "../motion";
 
 export const COMPARE_MAX = 3;
 
@@ -23,9 +24,9 @@ export function CompareTray({ ids, onRemove, onClear, onOpen }: {
           className="tray"
           role="region"
           aria-label="对比栏"
-          initial={{ opacity: 0, y: 16 }}
+          initial={{ opacity: motionTokens().enterOpacity, y: motionTokens().enterShift }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: 16 }}
+          exit={{ opacity: 0, y: motionTokens().enterShift }}
         >
           <span className="tray-t">对比 <b>{ids.length}</b> / {COMPARE_MAX}</span>
           <ul className="tray-list">

@@ -55,6 +55,7 @@ body { overflow-x: hidden; }
 .hero .datastrip dt, .hero .datastrip dd { margin: 0; }
 .hero .datastrip dd { order: -1; }
 .hero .datastrip span { white-space: nowrap; }
+.hero .datastrip dt { font-size: var(--fs-xs); color: var(--dim); }   /* bundle 只给 div > span 设标签样式，这里的标签在 dt 里 */
 @media (min-width: 840px) {
   .hero { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-6); align-items: start; padding-top: var(--sp-8); }
 }
@@ -104,8 +105,8 @@ body { overflow-x: hidden; }
 .scene-stage svg { position: absolute; left: 0; top: 0; overflow: visible; }
 .scene-stage rect, .scene-stage path, .scene-stage circle { vector-effect: non-scaling-stroke; }
 .scene-stage .pkt { fill: var(--c); stroke: var(--panel); stroke-width: 1.5px; }
-.scene { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); min-width: 0; }
-.scene-bar { display: flex; justify-content: flex-end; }
+/* 全页暂停（PauseMotion）：一个按钮，放在第一张会动的图（FIG.01）上方 */
+.motion-bar { display: flex; justify-content: flex-end; margin-bottom: var(--sp-2); }
 
 /* FIG.01 流动视图 */
 .flow-stage[data-pickable] .tok { cursor: pointer; }

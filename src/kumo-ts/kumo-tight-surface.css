@@ -1,5 +1,5 @@
 /* ==========================================================================
-   kumo-tight-surface.css · Kumo × Tight Surface 适配层 v0.2
+   kumo-tight-surface.css · Kumo × Tight Surface 适配层 v0.3
    适用：@cloudflare/kumo 2.18.1（锁定精确版本；Tailwind v4 路径，不用 standalone CSS）
          Tight Surface 设计原则 v2 · tokens.css（含 warn、pop）原样引入、不加 layer
    原理：Kumo 组件只读语义 token（--color-kumo-* / --text-color-kumo-*）。
@@ -121,6 +121,9 @@
     transition-duration: var(--dur);
   }
   [class~="ease-out"], [class~="ease-in-out"] { transition-timing-function: var(--ease); }
+  /* Sidebar 的展开收起是抽屉：Kumo 把时长和缓动写在 Provider 的内联 style 里（250ms、cubic-bezier(.77, 0, .175, 1)），
+     在子元素上重新声明，统一成 dur-drawer / ease */
+  [data-sidebar-wrapper] > * { --sidebar-animation-duration: var(--dur-drawer); --sidebar-easing: var(--ease); }
   :is([data-kumo-component="Button"], [data-kumo-component="LinkButton"]) {
     transition: transform var(--dur) var(--ease), background-color var(--dur) var(--ease),
                 color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
@@ -214,6 +217,9 @@
   /* Toast：标题与说明回到字号阶梯（Kumo 写的是 15.6 / 14.8px），与 Banner 一致 */
   [role="region"][aria-live] [role="dialog"] h2 { font-size: var(--fs-sm); line-height: 1.4; }
   [role="region"][aria-live] [role="dialog"] p { font-size: var(--fs-xs); line-height: 1.5; }
+  /* Tooltip：Kumo 用 bg-kumo-base（= panel）；与其他浮层一样改用 pop，箭头同色。描边是 Kumo 的 1px outline（= rule-2） */
+  .kumo-tooltip-popup { background-color: var(--pop); }
+  .kumo-tooltip-popup [class~="fill-kumo-base"] { fill: var(--pop); }
 
   /* 8 · Kumo Table 放进 TS 的 .tbl 容器：表头、单元格回到 DataTable 规格，去掉斑马纹 */
   .tbl :where(table) { border-collapse: collapse; }
@@ -256,6 +262,33 @@
       background-color: transparent;
     }
     .tbl :where(tbody tr:hover) { background-color: color-mix(in srgb, var(--ice) 5%, transparent); }
+  }
+
+  /* 10 · Windows 强制颜色（forced-colors: active）：系统配色去掉 box-shadow，把 background 换成系统底色。
+     Kumo 的控件边框是 Tailwind 的 ring（box-shadow），选中底色、Radio 圆点、Switch 滑块、Meter 填充都靠 background，
+     不处理时按钮、输入框、开关、滑块全都看不见。边框改成 1px 系统色；选中态与 TS 的 SlideTabs 一样用 Highlight 实底 */
+  @media (forced-colors: active) {
+    [class~="ring"] { border: 1px solid ButtonBorder; }
+    :is([role="tab"][aria-selected="true"], [aria-pressed="true"][data-kumo-component="Button"],
+        .rdp-root td[data-selected="true"]:not([data-range-middle]) .rdp-day_button, [data-kumo-part="menu-button"][data-active="true"]) {
+      forced-color-adjust: none;
+      background-color: Highlight;
+      color: HighlightText;
+      border-color: Highlight;
+      box-shadow: none;
+    }
+    :is([data-kumo-component="Checkbox"]:is([data-checked], [data-indeterminate]), [data-kumo-part="item"][data-kumo-component="Radio"][data-checked], [data-kumo-component="Switch"][aria-checked="true"]) {
+      forced-color-adjust: none;
+      background-color: Highlight;
+      border-color: Highlight;
+      box-shadow: none;
+    }
+    [data-kumo-component="Checkbox"] > span { color: HighlightText; }
+    [data-kumo-part="item"][data-kumo-component="Radio"][data-checked] span span { background-color: HighlightText; }
+    [data-kumo-component="Switch"] > * { forced-color-adjust: none; background-color: CanvasText; }
+    [data-kumo-component="Switch"][aria-checked="true"] > * { background-color: HighlightText; }
+    [role="meter"] > [class~="overflow-hidden"] { border: 1px solid CanvasText; }
+    [role="meter"] > [class~="overflow-hidden"] > * { forced-color-adjust: none; background: CanvasText; }
   }
 }
 

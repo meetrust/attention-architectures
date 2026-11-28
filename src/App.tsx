@@ -10,7 +10,8 @@ import { Layers } from "./components/Layers";
 import { SourceTable, Sources } from "./components/Reference";
 import { COMPARE_MAX, CompareDialog, CompareTray } from "./components/Compare";
 import { BackToTop, Footer, Nav, Palette } from "./components/Chrome";
-import { FlowPauseProvider } from "./components/SceneStage";
+import { MotionPauseProvider } from "./components/SceneStage";
+import { motionTokens } from "./motion";
 
 function Shell() {
   const toast = useKumoToastManager();
@@ -96,11 +97,11 @@ function Shell() {
 export function App() {
   const reduce = useReducedMotion();
   return (
-    <MotionConfig reducedMotion="user" transition={reduce ? { duration: 0 } : { duration: 0.28, ease: [0.2, 0.7, 0.2, 1] }}>
+    <MotionConfig reducedMotion="user" transition={reduce ? { duration: 0 } : { duration: motionTokens().dur / 1000, ease: motionTokens().ease }}>
       <Toasty>
-        <FlowPauseProvider>
+        <MotionPauseProvider>
           <Shell />
-        </FlowPauseProvider>
+        </MotionPauseProvider>
       </Toasty>
     </MotionConfig>
   );

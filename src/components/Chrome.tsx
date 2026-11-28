@@ -5,6 +5,7 @@ import { TsButton } from "../kumo-ts/adapters";
 import { DATA_DATE, GROUPS, SOURCE_TITLE, VERSIONS } from "../data";
 import { ArrowUp } from "lucide-react";
 import { Tail, glue, scrollToId } from "./common";
+import { motionTokens } from "../motion";
 
 const SECTIONS = [
   { id: "routes", no: "01", title: "路线", full: "技术路线迁移" },
@@ -129,9 +130,9 @@ export function BackToTop() {
           className="totop fixed"
           aria-label="回到顶部"
           onClick={() => scrollToId("top")}
-          initial={{ opacity: 0, y: 8 }}
+          initial={{ opacity: motionTokens().enterOpacity, y: motionTokens().enterShift }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: 8 }}
+          exit={{ opacity: 0, y: motionTokens().enterShift }}
         >
           <ArrowUp />
         </motion.button>

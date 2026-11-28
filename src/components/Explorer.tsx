@@ -8,6 +8,7 @@ import {
 } from "../data";
 import { FamDots, RouteArrow, SectionHead, Tail, UnitBar, cvar, glue, useMedia } from "./common";
 import { stageFams } from "./Routes";
+import { motionTokens } from "../motion";
 
 const routeText = (g: Group) => g.stages.map((s) => s.route).join(" → ");
 
@@ -183,7 +184,7 @@ export function Explorer({ sel, setSel, compare, onToggleCompare, onCopy, onShow
                   {narrow ? (
                     <AnimatePresence initial={false}>
                       {on ? (
-                        <motion.div className="ex-inline" key="d" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }}>
+                        <motion.div className="ex-inline" key="d" initial={{ height: 0, opacity: motionTokens().enterOpacity }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }}>
                           {detail(g)}
                         </motion.div>
                       ) : null}
@@ -196,7 +197,7 @@ export function Explorer({ sel, setSel, compare, onToggleCompare, onCopy, onShow
           {!narrow && current ? (
             <div className="ex-pane" id="ex-pane" role="region" aria-label="模型族详情" tabIndex={-1}>
               <AnimatePresence mode="wait" initial={false}>
-                <motion.div key={current.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}>
+                <motion.div key={current.id} initial={{ opacity: motionTokens().enterOpacity, y: motionTokens().enterShift }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
                   {detail(current)}
                 </motion.div>
               </AnimatePresence>

@@ -5,6 +5,8 @@ import { Chip } from "../kumo-ts/adapters";
 import { FAM, FAMILIES, GROUPS, MODEL_COUNT, REFS } from "../data";
 import { Tail, cvar } from "./common";
 import { FlowStage } from "./FlowStage";
+import { MotionPauseButton } from "./SceneStage";
+import { motionTokens } from "../motion";
 import { K, MODES, N, W, readSet, type Mode } from "../scene/attention";
 
 /* ---------- FIG.01 注意力读取范围（示意） ---------- */
@@ -123,14 +125,13 @@ function MaskFigure() {
 }
 
 /* ---------- 首屏 ---------- */
-const rise = {
-  hidden: { opacity: 0, y: 14 },
-  show: { opacity: 1, y: 0 },
-};
 
 export function Hero() {
   // 这两处自带 transition（错峰、延迟），不走 MotionConfig 的 duration: 0；减少动效时直接不做入场
   const reduce = useReducedMotion();
+  // 入场参数取自 token：从 enter-opacity、下方 enter-shift 处浮起，逐项错开 stagger；FIG.01 排在五项文字之后，总延迟不超过 stagger-max
+  const T = motionTokens();
+  const rise = { hidden: { opacity: T.enterOpacity, y: T.enterShift }, show: { opacity: 1, y: 0 } };
   const stats: [number, string][] = [
     [GROUPS.length, "组模型"],
     [MODEL_COUNT, "个模型版本"],
@@ -139,7 +140,7 @@ export function Hero() {
   ];
   return (
     <section className="hero wrap" id="top" aria-labelledby="hero-h">
-      <motion.div className="hero-text" initial={reduce ? false : "hidden"} animate="show" transition={{ staggerChildren: 0.06 }}>
+      <motion.div className="hero-text" initial={reduce ? false : "hidden"} animate="show" transition={{ staggerChildren: T.stagger / 1000 }}>
         <motion.p className="eyebrow" variants={rise}>Technical reference · Model architectures</motion.p>
         <motion.h1 id="hero-h" variants={rise}>
           <span className="ln">大模型 <em>Attention</em></span>
@@ -162,7 +163,8 @@ export function Hero() {
           ))}
         </motion.dl>
       </motion.div>
-      <motion.div initial={reduce ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.18 }}>
+      <motion.div initial={reduce ? false : rise.hidden} animate={rise.show} transition={{ delay: Math.min(5 * T.stagger, T.staggerMax) / 1000 }}>
+        <div className="motion-bar"><MotionPauseButton /></div>
         <MaskFigure />
       </motion.div>
     </section>

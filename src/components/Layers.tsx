@@ -65,7 +65,7 @@ function StackRow({ v, mode, cur, setCur, focused }: {
   };
 
   return (
-    <motion.div className="ls-row" id={`ls-${v.id}`} data-focus={focused || undefined} initial="hidden" whileInView="show" viewport={{ once: true, amount: 0.3 }}>
+    <div className="ls-row" id={`ls-${v.id}`} data-focus={focused || undefined}>
       <div className="ls-label">
         <b>{glue(v.name)}</b>
         <span>{n} 层&nbsp;· {v.group.org}</span>
@@ -92,15 +92,11 @@ function StackRow({ v, mode, cur, setCur, focused }: {
             onPointerUp={() => { drag.current = false; }}
             onPointerCancel={() => { drag.current = false; }}
           >
-            <motion.div
-              className="ls-cells"
-              variants={{ hidden: { scaleY: 0.55 }, show: { scaleY: 1 } }}
-              style={{ "--n": n, transformOrigin: "50% 100%" } as React.CSSProperties}
-            >
+            <div className="ls-cells" style={{ "--n": n } as React.CSSProperties}>
               {s.seq.map((k, i) => (
                 <i key={i} style={cvar(s.kinds[k].fam)} data-on={mine === i + 1 || undefined} />
               ))}
-            </motion.div>
+            </div>
             {mine !== null ? <span className="ls-tick" style={{ left: `${((mine - 0.5) / n) * 100}%` }} /> : null}
           </div>
           <div className="ls-scale" aria-hidden="true"><span>1</span><span>{n}</span></div>
@@ -115,7 +111,7 @@ function StackRow({ v, mode, cur, setCur, focused }: {
           {" = "}<b>{n}</b> 层
         </p>
       </div>
-    </motion.div>
+    </div>
   );
 }
 
