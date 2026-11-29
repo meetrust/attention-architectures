@@ -8,7 +8,7 @@ import {
 } from "../data";
 import { FamDots, RouteArrow, SectionHead, Tail, UnitBar, cvar, glue, useMedia } from "./common";
 import { stageFams } from "./Routes";
-import { motionTokens } from "../motion";
+import { motionTokens, reflow } from "../motion";
 
 const routeText = (g: Group) => g.stages.map((s) => s.route).join(" → ");
 
@@ -122,23 +122,44 @@ export function Explorer({ sel, setSel, compare, onToggleCompare, onCopy, onShow
   const visible = list.find((g) => g.id === sel);
   const current = visible ?? (narrow ? undefined : list[0]);
 
-  // 从路线图或快速定位选中一组、而它被当前搜索或筛选挡住时，清掉筛选，让选中的组可见
-  React.useEffect(() => {
+  // 筛选重排（Reflow）：11 组始终渲染，显示与隐藏交给 reflow()；从改动的那个控件开始错峰进入
+  const listRef = React.useRef<HTMLUListElement>(null);
+  const emptyRef = React.useRef<HTMLDivElement>(null);
+  const origin = React.useRef<Element | null>(null);
+  const run = React.useRef({ id: 0 });
+  const instant = React.useRef(true); // 首次渲染与“跳到某一组”时直接换成结果
+  React.useLayoutEffect(() => {
+    const items = [...(listRef.current!.children as HTMLCollectionOf<HTMLElement>), emptyRef.current!];
+    reflow(items, (el) => el.dataset.match === "true", origin.current, run.current, instant.current);
+    instant.current = false;
+  }, [needle, fam]);
+
+  // 从路线图或快速定位选中一组、而它被当前搜索或筛选挡住时，清掉筛选，让选中的组可见（不播重排，接着要滚动过去）。
+  // 用 layout effect：要在 openGroup 下一帧滚动之前把它显示出来
+  React.useLayoutEffect(() => {
     if (!sel) return;
     const g = GROUPS.find((x) => x.id === sel);
     const hidden = g && ((needle && !groupHaystack(g).includes(needle)) || (fam !== "all" && !groupFamilies(g).includes(fam as FamId)));
-    if (hidden) { setQ(""); setFam("all"); }
+    if (hidden) { instant.current = true; setQ(""); setFam("all"); }
   }, [sel]); // 有意只跟随 sel：用户之后改搜索或筛选时不再触发
 
-  // 宽屏：当前项被筛掉时，详情跟到列表第一项
+  // 当前项被筛掉时：宽屏的详情跟到列表第一项；窄屏（或筛得一项不剩）取消选中。
+  // 选中的组不会停在被筛掉的状态，之后从路线图或快速定位再选它，上面的效果才会清掉筛选并跳过去
   React.useEffect(() => {
-    if (!narrow && list.length && !visible) setSel(list[0].id);
+    if (!sel || visible) return;
+    setSel(!narrow && list.length ? list[0].id : "");
   }, [narrow, needle, fam]); // 有意不跟随 sel 与 list：只在宽窄屏或筛选条件变化时校正
 
   const detail = (g: Group) => (
     <GroupDetail g={g} inCompare={compare.includes(g.id)} onToggleCompare={onToggleCompare} onCopy={onCopy} onShowStack={onShowStack} />
   );
-  const clear = () => { setQ(""); setFam("all"); };
+  const clear = (e: React.MouseEvent) => {
+    // 按钮随空状态一起离开：焦点移到搜索框，进入从那里开始
+    const input = (e.currentTarget.closest("section") as HTMLElement).querySelector<HTMLInputElement>(".ex-q input");
+    input?.focus();
+    origin.current = input?.closest(".ex-q") ?? null;
+    setQ(""); setFam("all");
+  };
 
   return (
     <section className="sec wrap" id="explorer" aria-labelledby="explorer-h">
@@ -148,26 +169,24 @@ export function Explorer({ sel, setSel, compare, onToggleCompare, onCopy, onShow
       </p>
       <div className="ex-tools">
         <div className="ex-q">
-          <Input label="搜索" placeholder="模型名、机制或关键词，如 KDA" value={q} onChange={(e) => setQ(e.target.value)} className="w-full" />
+          <Input label="搜索" placeholder="模型名、机制或关键词，如 KDA" value={q} onChange={(e) => { origin.current = e.currentTarget.closest(".ex-q"); setQ(e.target.value); }} className="w-full" />
         </div>
         <div className="ex-f">
-          <Select label="机制" value={fam} onValueChange={(v) => setFam((v as string) ?? "all")} items={FAM_ITEMS} className="w-full" />
+          <Select label="机制" value={fam} onValueChange={(v) => { origin.current = document.querySelector("#explorer .ex-f"); setFam((v as string) ?? "all"); }} items={FAM_ITEMS} className="w-full" />
         </div>
         <p className="ex-count" role="status"><b>{list.length}</b> / {GROUPS.length} 组</p>
       </div>
 
-      {list.length === 0 ? (
-        <div className="empty" role="status">
-          <p style={{ margin: "0 0 12px" }}>没有匹配的模型。换个关键词，或把机制改回“全部机制”。</p>
-          <TsButton onClick={clear}>清除筛选</TsButton>
-        </div>
-      ) : (
-        <div className="explorer">
-          <ul className="ex-list" aria-label="模型族">
-            {list.map((g) => {
+      <div className="empty" role="status" ref={emptyRef} data-match={list.length === 0}>
+        <p style={{ margin: "0 0 12px" }}>没有匹配的模型。换个关键词，或把机制改回“全部机制”。</p>
+        <TsButton onClick={clear}>清除筛选</TsButton>
+      </div>
+      <div className="explorer">
+          <ul className="ex-list" aria-label="模型族" ref={listRef}>
+            {GROUPS.map((g) => {
               const on = current?.id === g.id;
               return (
-                <li key={g.id} id={`g-${g.id}`}>
+                <li key={g.id} id={`g-${g.id}`} data-match={list.includes(g)}>
                   <button
                     type="button"
                     className="ex-item"
@@ -203,8 +222,7 @@ export function Explorer({ sel, setSel, compare, onToggleCompare, onCopy, onShow
               </AnimatePresence>
             </div>
           ) : null}
-        </div>
-      )}
+      </div>
     </section>
   );
 }

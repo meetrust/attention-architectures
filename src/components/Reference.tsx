@@ -3,6 +3,7 @@ import { Table } from "@cloudflare/kumo";
 import { GROUPS, REFS, VERSIONS, refLabel } from "../data";
 import { ArrowUpRight } from "lucide-react";
 import { SectionHead, Tail, glue } from "./common";
+import { ScrollFade } from "./ScrollFade";
 
 /* ---------- 04 原表对照 ---------- */
 export function SourceTable() {
@@ -10,7 +11,7 @@ export function SourceTable() {
     <section className="sec wrap" id="table" aria-labelledby="table-h">
       <SectionHead idx="04" title="原表对照" meta="Source table" id="table-h" />
       <p className="sec-lead"><Tail>与原文表格一致，方便引用；MiMo-V2-Flash 一行的层数已按官方 README 更正。参考文献编号可以跳到第 05 节。</Tail></p>
-      <div className="tbl sticky-first src-tbl" tabIndex={0} role="region" aria-label="原表：11 组模型的 Attention 架构与技术路线">
+      <ScrollFade className="tbl sticky-first src-tbl" label="原表：11 组模型的 Attention 架构与技术路线">
         <Table>
           <Table.Header>
             <Table.Row>
@@ -52,7 +53,7 @@ export function SourceTable() {
             })}
           </Table.Body>
         </Table>
-      </div>
+      </ScrollFade>
     </section>
   );
 }

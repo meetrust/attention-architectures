@@ -2,7 +2,7 @@
  * adapters.tsx · Kumo × Tight Surface 薄适配组件
  * 只做两件事：把 TS 语义映射到 Kumo 的公开 props，再打上 data-ts-variant，
  * 视觉全部由 kumo-tight-surface.css 决定。不复制、不改写 Kumo 源码。
- * Source: Design System「Tight Surface」project/kumo/adapters.tsx (v2.6.1, 2026-11-28).
+ * Source: Design System「Tight Surface」project/kumo/adapters.tsx (v2.6.2, 2026-11-29).
  */
 import * as React from "react";
 import { Badge, Button, LinkButton } from "@cloudflare/kumo";

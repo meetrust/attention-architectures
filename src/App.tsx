@@ -36,7 +36,11 @@ function Shell() {
   const openGroup = React.useCallback((id: string) => {
     setSel(id);
     const narrow = window.matchMedia("(max-width: 759px)").matches;
-    window.requestAnimationFrame(() => scrollToId(narrow ? `g-${id}` : "explorer"));
+    if (!narrow) { window.requestAnimationFrame(() => scrollToId("explorer")); return; }
+    // 窄屏：先让上一组的详情收起、这一组展开（一个 dur），布局到位后再滚动。
+    // 同时滚动会落到旧位置（收起的详情在上方时偏差可达 500px 以上），展开测高还会把刚开始的平滑滚动拉回原处
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.setTimeout(() => scrollToId(`g-${id}`), reduce ? 0 : motionTokens().dur + 32);
   }, []);
 
   const toggleCompare = (id: string, next: boolean) => {

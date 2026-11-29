@@ -10,7 +10,7 @@ import asyncio, json, pathlib, sys
 from playwright.async_api import async_playwright
 
 URL = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:4173/"
-ONLY = sys.argv[2] if len(sys.argv) > 2 else "all"   # all | widths | overflow | interaction | states | modes
+ONLY = sys.argv[2] if len(sys.argv) > 2 else "all"   # all | widths | overflow | interaction | states | modes | patterns
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 AXE = (ROOT / "node_modules/axe-core/axe.min.js").read_text()
 OUT = ROOT / "qa-out"
@@ -313,7 +313,7 @@ async def interactions(b):
     print("  palette -> selected:", s5["sel"])
     if s5["sel"] != "小米 MiMo-V2-Flash": fail("interaction", "palette did not open MiMo")
     # a selection from the palette must stay visible even when the explorer search hides that group
-    await pg.locator(".ex-q input").fill("KDA"); await pg.wait_for_timeout(300)
+    await pg.locator(".ex-q input").fill("KDA"); await pg.wait_for_timeout(900)
     await pg.keyboard.press("Control+k"); await pg.wait_for_timeout(400); await pg.keyboard.type("LongCat"); await pg.wait_for_timeout(300)
     await pg.keyboard.press("Enter"); await pg.wait_for_timeout(1200)
     s6 = await pg.evaluate(STATE_JS); q = await pg.locator(".ex-q input").input_value()
@@ -470,7 +470,7 @@ async def states(b):
         await pg.keyboard.press("Control+k"); await pg.wait_for_timeout(400); await pg.keyboard.type("不存在的模型"); await pg.wait_for_timeout(300)
         report(f"{w}px palette empty", await pg.evaluate(TEXT_JS), await pg.evaluate(LAYOUT_JS)); n += 1
         await pg.keyboard.press("Escape"); await pg.wait_for_timeout(300)
-        await pg.locator(".ex-q input").fill("zzz"); await pg.wait_for_timeout(300)
+        await pg.locator(".ex-q input").fill("zzz"); await pg.wait_for_timeout(900)
         report(f"{w}px explorer empty", await pg.evaluate(TEXT_JS), await pg.evaluate(LAYOUT_JS)); n += 1
         await ctx.close()
     print(f"  {n} states checked")
@@ -552,6 +552,69 @@ async def modes(b):
     if ol == "none": fail("forced colors", "the current FIG.02 version is not marked in forced-colors mode")
     await ctx.close()
 
+REFLOW_JS = """() => [...document.querySelectorAll('#explorer .ex-list > li, #explorer .empty')].filter((e) => !e.hidden)
+  .map((e) => ({ id: e.id || 'empty', o: +(+getComputedStyle(e).opacity).toFixed(2), hid: getComputedStyle(e).visibility === 'hidden', moving: getComputedStyle(e).transform !== 'none' }))"""
+
+async def patterns(b):
+    print("\n=== 7 motion patterns: Reflow, ScrollFade, jumps ===")
+    # Reflow: exit, then move, then enter from enter-opacity; typing never flashes a fading item back up
+    ctx = await b.new_context(viewport={"width": 1440, "height": 900}); pg = await ctx.new_page()
+    await pg.goto(URL); await settle(pg)
+    inp = pg.locator("#explorer .ex-q input"); await inp.scroll_into_view_if_needed(); await inp.click()
+    frames = []
+    for ch in "KDA":
+        await pg.keyboard.type(ch)
+        for _ in range(3):
+            await pg.wait_for_timeout(40); frames.append(await pg.evaluate(REFLOW_JS))
+    ups = sum(1 for a, c in zip(frames, frames[1:]) for x in c
+              for y in a if y["id"] == x["id"] and y["o"] < 0.9 and x["o"] > y["o"] + 0.15)
+    await pg.wait_for_timeout(900)
+    typed = [x["id"] for x in await pg.evaluate(REFLOW_JS)]
+    await inp.fill(""); await pg.wait_for_timeout(100); move = await pg.evaluate(REFLOW_JS)
+    await pg.wait_for_timeout(250); enter = await pg.evaluate(REFLOW_JS)
+    await pg.wait_for_timeout(900); done = await pg.evaluate(REFLOW_JS)
+    print(f"  typing KDA -> {typed}, fading items flashing back {ups}; clear: move {sum(x['moving'] for x in move)} moving / {sum(x['hid'] for x in move)} waiting,"
+          f" enter min opacity {min(x['o'] for x in enter if not x['hid'])}, settled {len(done)} at {min(x['o'] for x in done)}")
+    if typed != ["g-kimi", "g-glm"]: fail("reflow", f"search KDA shows {typed}")
+    if ups: fail("reflow", "a fading item jumped back up while typing")
+    if not any(x["moving"] for x in move) or not any(x["hid"] for x in move): fail("reflow", "staying items did not move before the others entered")
+    if min(x["o"] for x in enter if not x["hid"]) < 0.24: fail("reflow", "an entering item started below enter-opacity")
+    if len(done) != 11 or min(x["o"] for x in done) < 1: fail("reflow", "the list did not settle back to 11 fully visible groups")
+    await ctx.close()
+    # reduced motion: the result is immediate
+    ctx = await b.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce"); pg = await ctx.new_page()
+    await pg.goto(URL); await settle(pg)
+    await pg.locator("#explorer .ex-q input").fill("KDA"); await pg.wait_for_timeout(50)
+    n = len(await pg.evaluate(REFLOW_JS)); print("  reduced motion: visible 50 ms after typing", n)
+    if n != 2: fail("reflow", "reduced motion still animates the filter")
+    await ctx.close()
+    # ScrollFade on the source table: fades follow the scroll; the left one starts at the sticky column;
+    # the table is a focusable region only while it overflows
+    for w in (390, 1440):
+        ctx = await b.new_context(viewport={"width": w, "height": 900}); pg = await ctx.new_page()
+        await pg.goto(URL); await settle(pg)
+        r = await pg.evaluate("""async () => { const w = document.querySelector('#table .scroll-fade'), box = w.firstElementChild, s = [];
+          const over = box.scrollWidth > box.clientWidth + 1; s.push(w.dataset.more);
+          box.scrollLeft = 80; await new Promise((r) => setTimeout(r, 300)); s.push(w.dataset.more);
+          box.scrollLeft = box.scrollWidth; await new Promise((r) => setTimeout(r, 300)); s.push(w.dataset.more);
+          return { over, more: s, region: box.getAttribute('role') === 'region' && box.tabIndex === 0, start: parseFloat(getComputedStyle(w, '::before').left),
+                   col: box.querySelector('tr > :first-child').offsetWidth }; }""")
+        print(f"  {w}px source table:", r)
+        if r["over"] and (r["more"] != ["end", "start end", "start"] or not r["region"] or abs(r["start"] - r["col"] - 1) > 1): fail("scroll-fade", f"{w}px fades or region wrong: {r}")
+        if not r["over"] and (any(r["more"]) or r["region"]): fail("scroll-fade", f"{w}px table does not overflow but has fades or a tab stop: {r}")
+        await ctx.close()
+    # narrow jumps from FIG.02 land on the group, also when the search hides it
+    ctx = await b.new_context(viewport={"width": 390, "height": 844}); pg = await ctx.new_page()
+    await pg.goto(URL); await settle(pg)
+    await pg.locator("#explorer .ex-q input").fill("KDA"); await pg.wait_for_timeout(900)
+    for i in (0, 3, 10):
+        btn = pg.locator("#routes .rr").nth(i).locator(".stage").first
+        await btn.scroll_into_view_if_needed(); await btn.click(); await pg.wait_for_timeout(1600)
+        top = await pg.evaluate("(() => { const e = document.querySelector('#explorer .ex-item[aria-expanded=true]'); return e ? Math.round(e.getBoundingClientRect().top) : null; })()")
+        print(f"  390px route {i + 1} -> expanded group at y = {top}")
+        if top is None or not 0 <= top <= 160: fail("interaction", f"route {i + 1} jump did not land on its group (y = {top})")
+    await ctx.close()
+
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch()
@@ -562,6 +625,7 @@ async def main():
         if ONLY in ("all", "interaction"): await interactions(b)
         if ONLY in ("all", "states"): await states(b)
         if ONLY in ("all", "modes"): await modes(b)
+        if ONLY in ("all", "patterns"): await patterns(b)
         await b.close()
     print("\n" + ("ALL CHECKS PASSED" if not FAIL else f"{len(FAIL)} FAILURES:\n" + "\n".join(FAIL)))
     sys.exit(1 if FAIL else 0)

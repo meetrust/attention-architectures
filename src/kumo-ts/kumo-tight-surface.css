@@ -223,6 +223,8 @@
 
   /* 8 · Kumo Table 放进 TS 的 .tbl 容器：表头、单元格回到 DataTable 规格，去掉斑马纹 */
   .tbl :where(table) { border-collapse: collapse; }
+  /* 首列固定：Kumo 的表头单元格带 relative 工具类，盖掉 bundle 的 sticky，横向滚动时表头首格会跟着滚走 */
+  .tbl.sticky-first :where(thead th:first-child) { position: sticky; }
   .tbl :where(tbody tr) { background-color: transparent; --kumo-table-row-bg: var(--panel); }
   .tbl :where(thead th, tbody td) { line-height: 1.8; }
   .tbl :where(thead th) {

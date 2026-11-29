@@ -1,6 +1,6 @@
 /* Tight Surface — component styles. Every value reads a token from tokens.css;
    --c is the per-item data colour (set inline: style="--c: var(--l3)").
-   Source: Design System「Tight Surface」project/components/bundle.css (v2.6.1, 2026-11-28);
+   Source: Design System「Tight Surface」project/components/bundle.css (v2.6.2, 2026-11-29);
    the Google Fonts @import on its first line is removed (fonts are self-hosted, see src/app.css). */
 
 /* ---------- base ---------- */
