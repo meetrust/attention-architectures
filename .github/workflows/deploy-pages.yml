@@ -57,13 +57,17 @@ jobs:
 
       - name: Check the production page
         run: |
-          python3 -m pip install playwright==1.65.1
-          python3 -m playwright install --with-deps chromium
+          python3 -m venv "$RUNNER_TEMP/attn-qa"
+          qa_python="$RUNNER_TEMP/attn-qa/bin/python"
+          "$qa_python" -m pip install playwright==1.65.1
+          "$qa_python" -m playwright install --with-deps chromium
           mkdir "$RUNNER_TEMP/pages"
           cp -R dist "$RUNNER_TEMP/pages/attention-architectures"
-          python3 -m http.server 4173 --bind 127.0.0.1 --directory "$RUNNER_TEMP/pages" &
+          "$qa_python" -m http.server 4173 --bind 127.0.0.1 --directory "$RUNNER_TEMP/pages" &
           trap 'kill "$!"' EXIT
-          python3 -IB tools/qa.py http://127.0.0.1:4173/attention-architectures/
+          page_url=http://127.0.0.1:4173/attention-architectures/
+          curl -fsS --retry 3 --retry-connrefused --retry-delay 1 -o /dev/null "$page_url"
+          "$qa_python" -IB tools/qa.py "$page_url"
 
       - name: Setup Pages
         uses: actions/configure-pages@v6
