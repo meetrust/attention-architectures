@@ -139,7 +139,7 @@ export class SceneEngine {
 
   setReduced(on: boolean) {
     this.reduced = on;
-    if (on) this.clearPackets();
+    if (on) { this.clearPackets(); this.snap(); this.renderAll(); }
     this.kick();
   }
 
@@ -305,7 +305,10 @@ export class SceneEngine {
   }
 
   private kick = () => {
-    if (!this.raf && this.visible && !document.hidden && this.hasWork()) {
+    if (!this.visible || document.hidden || !this.hasWork()) {
+      cancelAnimationFrame(this.raf);
+      this.raf = 0;
+    } else if (!this.raf) {
       this.last = performance.now();
       this.raf = requestAnimationFrame(this.frame);
     }

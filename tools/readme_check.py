@@ -1,6 +1,7 @@
 """Tight Surface README check: python3 readme_check.py README.md  (exit 1 on any error)."""
 import re, sys
-from urllib.parse import unquote
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 src = open(sys.argv[1], encoding='utf-8').read()
 err, warn = [], []
@@ -33,6 +34,21 @@ for h, t in heads:
         err.append(f'H2 not "中文 · English": {t}')
 
 # 4 in-page anchors resolve (GitHub slug: lowercase, keep word chars, - and spaces, spaces -> -)
+if len(re.findall(r'\]\(#', body.split('\n## ', 1)[0])) > 5:
+    err.append('limit title navigation to five section links')
+for alt in re.findall(r'!\[([^\]]*)\]\(', body):
+    if not alt.strip(): err.append('add descriptive badge alt text')
+root = Path(sys.argv[1]).resolve().parent
+for href in re.findall(r'\]\(([^)\s]*)\)', body):
+    url = urlsplit(href)
+    if url.scheme or url.netloc:
+        host = (url.hostname or '').rstrip('.')
+        if url.scheme != 'https' or not host or host == 'invalid' or host.endswith('.invalid'):
+            err.append(f'use a valid external HTTPS destination: {href}')
+    elif not href.startswith('#'):
+        path = Path(unquote(url.path))
+        if not url.path or path.is_absolute() or not (root / path).resolve().is_relative_to(root) or not (root / path).exists():
+            err.append(f'missing or invalid project link: {href}')
 slugs = {re.sub(r' ', '-', re.sub(r'[^\w\- ]', '', t.lower())) for _, t in heads}
 for a in re.findall(r'\]\(#([^)]+)\)|href="#([^"]+)"', body):
     a = unquote(a[0] or a[1])

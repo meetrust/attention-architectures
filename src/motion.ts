@@ -67,6 +67,7 @@ export function reflow(items: HTMLElement[], keep: (el: HTMLElement) => boolean,
   const opacity = new Map(items.map((el) => [el, el.hidden ? 1 : parseFloat(getComputedStyle(el).opacity)]));
   const stillLeaving = (el: HTMLElement) => !el.hidden && !keep(el) && ["running", "finished"].includes(exiting.get(el)?.playState ?? "idle");
   items.forEach((el) => {
+    el.inert = !keep(el);
     const keepExit = stillLeaving(el) ? exiting.get(el) : undefined;
     el.getAnimations().forEach((a) => { if (a !== keepExit) a.cancel(); });
     if (!keepExit) exiting.delete(el);
@@ -79,8 +80,7 @@ export function reflow(items: HTMLElement[], keep: (el: HTMLElement) => boolean,
     leaving.forEach((el) => { el.hidden = true; el.getAnimations().forEach((a) => a.cancel()); exiting.delete(el); });
     entering.forEach((el) => { el.hidden = false; });
   };
-  if (instant || !origin || window.matchMedia("(prefers-reduced-motion: reduce)").matches) { swap(); return; }
-  const wait = (t: number) => new Promise((r) => setTimeout(r, t));
+  if (instant || !origin) { swap(); return; }
 
   // 1. 退出；上一轮淡出到一半、这一轮又留下的元素淡回原样
   staying.forEach((el) => {
@@ -96,19 +96,19 @@ export function reflow(items: HTMLElement[], keep: (el: HTMLElement) => boolean,
     return a.finished.catch(() => {});
   });
   void Promise.all(exits).then(async () => {
-    if (id !== run.id) return;
+    if (id !== run.id || !origin.isConnected) return;
     // 2. 移动：记下旧位置 → 换布局 → 反向位移 → 过渡到零
     const before = staying.map((el) => el.getBoundingClientRect());
     swap();
     entering.forEach((el) => { el.style.visibility = "hidden"; });
-    let moved = false;
+    const moves: Promise<Animation>[] = [];
     staying.forEach((el, i) => {
       const a = before[i], b = el.getBoundingClientRect(), dx = a.left - b.left, dy = a.top - b.top;
       if (Math.abs(dx) + Math.abs(dy) < 1) return;
-      moved = true;
-      el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: T.dur, easing });
+      moves.push(el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: T.dur, easing }).finished);
     });
-    if (moved) { await wait(T.dur); if (id !== run.id) return; }
+    await Promise.allSettled(moves);
+    if (id !== run.id || !origin.isConnected) return;
     // 3. 进入：按与触发控件的距离错峰，一组总延迟不超过 stagger-max
     const o = origin.getBoundingClientRect(), ox = o.left + o.width / 2, oy = o.top + o.height / 2;
     const dist = (el: HTMLElement) => { const r = el.getBoundingClientRect(); return Math.hypot(r.left + r.width / 2 - ox, r.top + r.height / 2 - oy); };

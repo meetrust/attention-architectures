@@ -1,4 +1,4 @@
-/* 入口样式表：Tight Surface + Kumo（Tailwind v4）。顺序见 Design System「Tight Surface」的“Kumo 适配”。
+/* 入口样式表：Tight Surface 3.0.0（078f02d54e19）+ Kumo 2.18.1（Tailwind v4）。顺序见 Design System「Tight Surface」的“Kumo 适配”。
    字体在 fonts.css，用 @fontsource 自托管（与 Design System 的 kumo/demo 一致），由 main.tsx 异步加载：
    不依赖 Google Fonts，在中国大陆同样能加载；434 条 @font-face 不阻塞首屏样式。 */
 

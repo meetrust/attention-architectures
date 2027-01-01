@@ -1,5 +1,4 @@
 import * as React from "react";
-import { useReducedMotion } from "motion/react";
 import { Pause, Play } from "lucide-react";
 import { SceneEngine, type Scene } from "../scene/engine";
 import { TsButton } from "../kumo-ts/adapters";
@@ -9,23 +8,23 @@ import { TsButton } from "../kumo-ts/adapters";
  * 状态同时写到 html[data-motion="paused"] 并派发 ts:motion：样式表里带 data-loop 的循环和监听这个事件的脚本一起停下。
  * 按钮放在第一张会动的图（首屏 FIG.01）上方；减少动效时没有循环，按钮不显示。
  */
-const MotionPause = React.createContext({ paused: false, setPaused: (_: boolean) => {} });
+export const MotionPause = React.createContext({ reduce: false, paused: false, setPaused: (_: boolean) => {} });
 
-export function MotionPauseProvider({ children }: { children: React.ReactNode }) {
+export function MotionPauseProvider({ children, reduce }: { children: React.ReactNode; reduce: boolean }) {
   const [paused, setPaused] = React.useState(false);
   React.useEffect(() => {
     const html = document.documentElement;
     if (paused) html.dataset.motion = "paused";
     else delete html.dataset.motion;
     window.dispatchEvent(new CustomEvent("ts:motion", { detail: { paused } }));
+    return () => { delete html.dataset.motion; };
   }, [paused]);
-  const value = React.useMemo(() => ({ paused, setPaused }), [paused]);
+  const value = React.useMemo(() => ({ reduce, paused, setPaused }), [reduce, paused]);
   return <MotionPause.Provider value={value}>{children}</MotionPause.Provider>;
 }
 
 export function MotionPauseButton() {
-  const reduce = !!useReducedMotion();
-  const { paused, setPaused } = React.useContext(MotionPause);
+  const { reduce, paused, setPaused } = React.useContext(MotionPause);
   if (reduce) return null;
   return (
     <TsButton className="motion-pause" data-motion-pause onClick={() => setPaused(!paused)} icon={paused ? <Play /> : <Pause />}>
@@ -57,15 +56,15 @@ export function SceneStage({ build, sceneKey, height, label, onPick, className =
   buildRef.current = build;
   const [width, setWidth] = React.useState(0);
   const lastWidth = React.useRef(0);
-  const reduce = !!useReducedMotion();
-  const { paused } = React.useContext(MotionPause);
+  const { reduce, paused } = React.useContext(MotionPause);
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     const el = host.current!;
     const e = new SceneEngine(el);
     e.onPick = (id) => pick.current?.(id);
     engine.current = e;
     lastWidth.current = 0;
+    setWidth(el.clientWidth);
     const ro = new ResizeObserver(([entry]) => setWidth(Math.round(entry.contentRect.width)));
     ro.observe(el);
     return () => {
@@ -75,19 +74,19 @@ export function SceneStage({ build, sceneKey, height, label, onPick, className =
     };
   }, []);
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     engine.current?.setReduced(reduce);
   }, [reduce]);
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     engine.current?.setPaused(paused);
   }, [paused]);
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     const e = engine.current;
     if (!e || !width) return;
-    // 第一次出现时播放入场；之后只有宽度变化（旋转屏幕、折叠屏展开）才直接跳到终态
-    const resized = lastWidth.current !== 0 && lastWidth.current !== width;
+    // 首帧和旋转屏幕时直接呈现整张图，只有切换数据才播过渡。
+    const resized = lastWidth.current !== width;
     lastWidth.current = width;
     e.goTo(buildRef.current(width), { instant: resized });
   }, [sceneKey, width]);

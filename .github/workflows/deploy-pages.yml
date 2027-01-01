@@ -36,14 +36,34 @@ jobs:
       - name: Check data
         run: npm run check
 
+      - name: Check README and UI rules
+        run: |
+          python3 -IB tools/readme_check.py README.md
+          npm run readme:tables -- --check
+          npm run lint
+
       - name: Build
         run: npm run build
+
+      - name: Build single HTML
+        run: npm run build:artifact
 
       - name: Verify build
         run: |
           test -s dist/index.html
+          test -s dist-artifact/attention-architectures.html
           grep -q "<title>大模型 Attention 架构与技术路线对照</title>" dist/index.html
           grep -q "<noscript>" dist/index.html
+
+      - name: Check the production page
+        run: |
+          python3 -m pip install playwright==1.65.1
+          python3 -m playwright install --with-deps chromium
+          mkdir "$RUNNER_TEMP/pages"
+          cp -R dist "$RUNNER_TEMP/pages/attention-architectures"
+          python3 -m http.server 4173 --bind 127.0.0.1 --directory "$RUNNER_TEMP/pages" &
+          trap 'kill "$!"' EXIT
+          python3 -IB tools/qa.py http://127.0.0.1:4173/attention-architectures/
 
       - name: Setup Pages
         uses: actions/configure-pages@v6

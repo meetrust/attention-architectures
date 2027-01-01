@@ -1,12 +1,10 @@
 import * as React from "react";
 import { Slider, Tabs } from "@cloudflare/kumo";
-import { motion, useReducedMotion } from "motion/react";
 import { Chip } from "../kumo-ts/adapters";
 import { FAM, FAMILIES, GROUPS, MODEL_COUNT, REFS } from "../data";
-import { Tail, cvar } from "./common";
+import { Tail, cvar, figureTabs } from "./common";
 import { FlowStage } from "./FlowStage";
 import { MotionPauseButton } from "./SceneStage";
-import { motionTokens } from "../motion";
 import { K, MODES, N, W, readSet, type Mode } from "../scene/attention";
 
 /* ---------- FIG.01 注意力读取范围（示意） ---------- */
@@ -28,7 +26,7 @@ function cellState(mode: Mode, r: number, c: number, t: number, cur: Set<number>
   return readSet(mode, r).has(c) ? "pat" : "";
 }
 
-function MaskFigure() {
+function MaskFigure({ interactive }: { interactive: boolean }) {
   const [mode, setMode] = React.useState<Mode>("swa");
   const [t, setT] = React.useState(12);
   const [view, setView] = React.useState<View>("flow");
@@ -53,30 +51,38 @@ function MaskFigure() {
 
   return (
     <figure className="fig" aria-labelledby="fig01-cap">
-      <figcaption id="fig01-cap">
-        <b>FIG.01&nbsp;· 注意力读取范围</b>
-        <span>{view === "flow" ? "示意\u00a0· 拖动 t 或点选一个 token" : "示意\u00a0· 拖动 t 或点选网格中的一行"}</span>
+      <figcaption>
+        <span id="fig01-cap">
+          <b>FIG.01&nbsp;· 注意力读取范围</b>
+          <span>{!interactive ? `示意 · 查询位置 t = ${t}` : view === "flow" ? "示意\u00a0· 拖动 t 或点选一个 token" : "示意\u00a0· 拖动 t 或点选网格中的一行"}</span>
+        </span>
+        {interactive && <MotionPauseButton />}
       </figcaption>
       <div className="fig-body">
-        <div className="mask-ctrl">
+        {interactive && <div className="mask-ctrl">
           <Tabs
             variant="segmented"
             value={mode}
             onValueChange={(v) => setMode(v as Mode)}
-            tabs={MODES.map((m) => ({ value: m, label: FAM[m].short }))}
+            {...figureTabs("注意力方式", "mask-panel", MODES.map((m) => ({ value: m, label: FAM[m].short })))}
           />
           <Tabs
             variant="segmented"
             value={view}
             onValueChange={(v) => setView(v as View)}
-            tabs={VIEWS}
+            {...figureTabs("读取视图", "mask-panel", VIEWS)}
           />
-          <div className="mask-t">
+          {/* Kumo 2.18.1 的滑轨底板包在实际控件外，属于同一滑块。 */}
+          <div className="mask-t" ref={el => el?.querySelector("[data-base-ui-slider-control]")?.parentElement?.setAttribute("data-ts-role", "control")}>
             <Slider label={`查询位置 t = ${t}`} min={1} max={N} step={1} value={t} onValueChange={(v) => setT(Array.isArray(v) ? v[0] : (v as number))} className="w-full" />
           </div>
-        </div>
-        <div className="mask-wrap" data-view={view}>
-          {view === "flow" ? (
+        </div>}
+        <div className="mask-wrap" data-view={view} id="mask-panel" role={interactive ? "tabpanel" : undefined} aria-labelledby={interactive ? `tab-${mode} tab-${view}` : undefined} tabIndex={interactive ? 0 : undefined}>
+          {!interactive ? (
+            <div className="read-strip" role="img" aria-label={ariaFlow} style={cvar(mode)}>
+              {Array.from({ length: N }, (_, i) => <span key={i} data-read={cur.has(i + 1)}>{i + 1}</span>)}
+            </div>
+          ) : view === "flow" ? (
             <FlowStage mode={mode} t={t} label={ariaFlow} onPick={setT} />
           ) : (
           <div className="mask-axes">
@@ -103,14 +109,14 @@ function MaskFigure() {
             <p className="mask-say" aria-live="polite">{say[mode]}</p>
             <ul className="bars mask-bars" aria-label={`t = ${t} 时各方式读取的历史位置数`}>
               {(["full", "swa", "sparse"] as const).map((m) => (
-                <li key={m} data-on={mode === m} style={cvar(m)}>
+                <li key={m} data-on={mode === m} aria-current={mode === m || undefined} style={cvar(m)}>
                   <span className="nm">{FAM[m].short}</span>
                   <span className="tr"><span style={{ "--v": (n[m] / N) * 100 } as React.CSSProperties} /></span>
                   <span className="vl">{n[m]}</span>
                 </li>
               ))}
             </ul>
-            <p className="mask-state"><i aria-hidden="true" /><span>线性：读取 1 份固定大小的状态，<span className="nw">与 t 无关</span></span></p>
+            <p className="mask-state" aria-current={mode === "linear" || undefined}><i aria-hidden="true" /><span>线性：读取 1 份固定大小的状态，<span className="nw">与 t 无关</span></span></p>
           </div>
         </div>
       </div>
@@ -126,12 +132,7 @@ function MaskFigure() {
 
 /* ---------- 首屏 ---------- */
 
-export function Hero() {
-  // 这两处自带 transition（错峰、延迟），不走 MotionConfig 的 duration: 0；减少动效时直接不做入场
-  const reduce = useReducedMotion();
-  // 入场参数取自 token：从 enter-opacity、下方 enter-shift 处浮起，逐项错开 stagger；FIG.01 排在五项文字之后，总延迟不超过 stagger-max
-  const T = motionTokens();
-  const rise = { hidden: { opacity: T.enterOpacity, y: T.enterShift }, show: { opacity: 1, y: 0 } };
+export function Hero({ interactive = true }) {
   const stats: [number, string][] = [
     [GROUPS.length, "组模型"],
     [MODEL_COUNT, "个模型版本"],
@@ -139,34 +140,34 @@ export function Hero() {
     [REFS.length, "篇参考资料"],
   ];
   return (
-    <section className="hero wrap" id="top" aria-labelledby="hero-h">
-      <motion.div className="hero-text" initial={reduce ? false : "hidden"} animate="show" transition={{ staggerChildren: T.stagger / 1000 }}>
-        <motion.p className="eyebrow" variants={rise}>Technical reference · Model architectures</motion.p>
-        <motion.h1 id="hero-h" variants={rise}>
+    <section tabIndex={-1} className="hero wrap" id="top" aria-labelledby="hero-h">
+      <div className="hero-text">
+        <p className="eyebrow">Technical atlas · Model architectures</p>
+        <h1 id="hero-h">
           <span className="ln">大模型 <em>Attention</em></span>
           <span className="ln">架构与技术路线对照</span>
-        </motion.h1>
-        <motion.div className="hero-sub" variants={rise}>
-          <Chip c={FAM.linear.c}>混合线性注意力</Chip>
-          <Chip c={FAM.swa.c}>滑动窗口注意力</Chip>
-          <Chip c={FAM.sparse.c}>动态稀疏注意力</Chip>
-        </motion.div>
-        <motion.p className="hero-lead" variants={rise}>
-          <Tail>{`${GROUPS.length} 组国产大模型正在用三种办法给注意力减负：把大部分层换成线性注意力，只看最近一段窗口，或者只挑最相关的 token 来算。这里把原表拆成路线、图鉴和层序三种视图，可以筛选、对比，也可以逐层查看。`}</Tail>
-        </motion.p>
-        <motion.dl className="datastrip" variants={rise}>
+        </h1>
+        <p className="hero-lead"><Tail>{`同一个 token，能读到多少历史？从读取范围看 ${GROUPS.length} 组国产大模型如何降低注意力的计算量。`}</Tail></p>
+      </div>
+      <MaskFigure interactive={interactive} />
+      <div className="hero-guide">
+        <dl className="hero-sub">
+          {([FAM.linear, FAM.swa, FAM.sparse]).map((f) => (
+            <div key={f.id}>
+              <dt><Chip c={f.c}>{f.id === "linear" ? "混合线性注意力" : f.id === "swa" ? "滑动窗口注意力" : f.name}</Chip></dt>
+              <dd><Tail>{f.desc}</Tail></dd>
+            </div>
+          ))}
+        </dl>
+        <dl className="datastrip" data-ts-surface="stat">
           {stats.map(([v, l]) => (
             <div key={l}>
               <dt><span>{l}</span></dt>
               <dd><b>{v}</b></dd>
             </div>
           ))}
-        </motion.dl>
-      </motion.div>
-      <motion.div initial={reduce ? false : rise.hidden} animate={rise.show} transition={{ delay: Math.min(5 * T.stagger, T.staggerMax) / 1000 }}>
-        <div className="motion-bar"><MotionPauseButton /></div>
-        <MaskFigure />
-      </motion.div>
+        </dl>
+      </div>
     </section>
   );
 }

@@ -58,32 +58,71 @@ The page turns the same table into three views: a route map for the direction of
 
 ## 本地运行 · Run locally
 
-需要 Node.js 22.18 或更高版本。
+在仓库根目录使用 Node.js 22.18 或更高版本。按锁文件安装并启动开发预览。
 
-Requires Node.js 22.18 or later.
+From the repository root, use Node.js 22.18 or later to install the locked dependencies and start Vite.
 
-```bash
+```sh
 npm ci
-npm run dev        # 开发预览 · dev server at http://localhost:5173/
-npm run build      # 构建到 dist/ · build into dist/
-npm run check      # 数据自检 · check layer counts and references
-npm run lint       # 规范检查 · Kumo and icon rules
+npm run dev
+```
+
+用「快速定位」或 `Ctrl/⌘ + K` 查找模型。在图鉴中选两到三组对比，按 `Esc` 返回。页面跟随系统初始配色，点导航栏的日月按钮可随时切换，保留搜索和选择。
+
+Find a model with Quick find or `Ctrl/⌘ + K`. Compare two or three families, then press `Esc` to return. The page starts in your system theme. Switch themes in the header without losing your search or selections.
+
+在另一个终端检查数据、界面和 README。构建包含 TypeScript 检查。站点输出到 `dist/`，单文件为 `dist-artifact/attention-architectures.html`。站点自托管三种字体，单文件通过 Google Fonts 加载，离线使用系统字体。
+
+Check the data, UI and README in a second terminal. Both builds run TypeScript. The site in `dist/` serves its own fonts. The single HTML file uses Google Fonts with system fallbacks.
+
+```sh
+npm run check
+npm run lint
+python3 -IB tools/readme_check.py \
+  README.md
+npm run readme:tables -- --check
+npm run build
+npm run build:artifact
+npm run preview
+```
+
+预览运行时，在 Python 3.10 以上的虚拟环境中执行以下命令。若入口脚本无法加载，仍可用章节链接阅读四张图、原表和引用。解除阻断后，点「重新加载交互图表」。
+
+With preview running, use a Python 3.10+ virtual environment. Without the entry script, chapter links still reach all four figures, the table and the sources. Restore script access and use the reload link to retry.
+
+```sh
+python3 -m pip install \
+  playwright==1.65.1
+python3 -m playwright install \
+  chromium
+python3 -IB tools/qa.py
 ```
 
 ## 项目结构 · Structure
 
+```md
+src/
+  data.ts  唯一数据源 · Page data
+  StaticAtlas.tsx  静态页 · HTML
+  components/  各节 · Sections
+  scene/  图示引擎 · Figures
+  motion.ts  动效参数 · Motion
+  tight-surface/  样式 · Styles
+  kumo-ts/  适配与规则 · Kumo
+scripts/
+  check-data.mjs  数据自检 · Checks
+  readme-tables.mjs  制表 · Tables
+  inline-artifact.mjs  单页 · HTML
+tools/  页面检查 · Page QA
 ```
-src/data.ts                  唯一数据源 · single source of the page data
-src/components/              页面各节 · page sections
-src/scene/                   动画场景引擎与 FIG.01、02、04 的画面 · scene engine and figure scenes
-src/motion.ts                动效参数，从 tokens.css 读取 · motion tokens read from tokens.css
-src/tight-surface/           Tight Surface 设计 token 与组件样式 · design tokens and component styles
-src/kumo-ts/                 Kumo 适配层与 ESLint 规则 · Kumo adapter and lint rules
-scripts/check-data.mjs       数据自检 · data self-check
-scripts/readme-tables.mjs    生成本文件的表格 · generates the tables in this README
-scripts/inline-artifact.mjs  生成单文件版本 · builds the single-file version
-tools/                       页面检查脚本 · page QA scripts
-```
+
+[入口样式](src/app.css)接入 Tight Surface 3.0.0、Night / Day 和 Kumo 2.18.1。图示标签按钮常规高 36 px，粗指针下高 48 px。按钮、轨道和实际命中分别核对。
+
+The [entry stylesheet](src/app.css) integrates both themes and Kumo. Check tab buttons (36 px, or 48 px with a coarse pointer), their track and hit areas separately.
+
+`@meetrust/tight-surface@3.0.0` 提供 Skill 和 Surface 检查。用包内 `tools/page_check.py` 对预览地址运行 `--theme day --strict-surface`。本页在 `body` 应用主题，另用日月按钮实测两种模式。其余契约见同版完整仓库（`078f02d54e19`）的 `skill/SKILL.md`。
+
+Run the package’s Surface checker on the preview URL. Also test both themes with the header button, since the page sets them on `body`. Use the matching full source for Content, Control, Interaction and the full README checker.
 
 ## 数据说明 · Data notes
 

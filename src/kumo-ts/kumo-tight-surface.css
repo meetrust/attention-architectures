@@ -136,6 +136,16 @@
      正文、选项文字、Tabs、Badge 400；字段标签、Banner 标题、操作按钮保持 Kumo 的 500；
      资源按钮 600 与 TS .btn 一致；选中的筛选按钮 700 与 TS .fbtn 一致 */
   :is([data-kumo-part="tab"], [data-kumo-component="Badge"]) { font-weight: 400; }
+  /* 2.18.1 的常规分段和下划线两档。让外框容纳按钮及留白，焦点留在滚动区内。 */
+  .kumo-tabs-list:is(.h-9, [class~="h-7.5"]) {
+    height: auto;
+    & [data-kumo-part="tab"] { height: var(--h-filter); padding-block: 0; }
+    & [data-kumo-part="tab"]:focus-visible { outline-offset: -2px; }
+    @media (pointer: coarse) {
+      & [data-kumo-part="tab"] { height: var(--h-btn); min-width: var(--h-btn); }
+    }
+  }
+  .kumo-tabs-list[class~="h-7.5"] { padding-bottom: 2px; }
   :has(> [data-kumo-component="Switch"]) > label { font-weight: 400; }
 
   /* 按钮变体（data-ts-variant 由 adapters.tsx 设置，也可以手写）

@@ -37,7 +37,7 @@ export function ScrollFade({ label, className, children }: { label: string; clas
   }, [label]);
   return (
     <div className="scroll-fade" ref={wrap}>
-      <div className={className}>{children}</div>
+      <div className={className} role="region" aria-label={label} tabIndex={0}>{children}</div>
     </div>
   );
 }

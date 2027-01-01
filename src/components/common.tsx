@@ -1,6 +1,18 @@
 import * as React from "react";
 import { FAM, type FamId, type Unit } from "../data";
 
+/** Kumo 2.18.1 的 labels 只命名滚动按钮。通过首个标签的公开插槽给实际 tablist 命名。 */
+export function figureTabs(name: string, panel: string, items: { value: string; label: string }[]) {
+  return {
+    labels: { scrollStart: "向左滚动标签", scrollEnd: "向右滚动标签" },
+    tabs: items.map(({ value, label }, index) => ({
+      value, label,
+      render: <button id={`tab-${value}`} aria-controls={panel}
+        ref={index === 0 ? node => node?.closest("[role=tablist]")?.setAttribute("aria-label", name) : undefined} />,
+    })),
+  };
+}
+
 /* ---------- 图标：Tight Surface 默认图标库 Lucide 1.71.0 ----------
    一般图标直接用 lucide-react（main.tsx 的 <LucideProvider className="i"> 统一套上 .i，尺寸由 CSS 决定）。
    路线里的箭头是 Tight Surface 的连线图例 i-move-right：lucide-react 没有对应组件（viewBox 裁成 24×16），
@@ -112,26 +124,57 @@ export async function copyText(text: string): Promise<boolean> {
   } catch {
     /* fall through */
   }
+  const previous = document.activeElement;
+  const ta = document.createElement("textarea");
   try {
-    const ta = document.createElement("textarea");
     ta.value = text;
     ta.setAttribute("readonly", "");
     ta.style.position = "fixed";
     ta.style.top = "-1000px";
     document.body.appendChild(ta);
     ta.select();
-    const ok = document.execCommand("copy");
-    document.body.removeChild(ta);
-    return ok;
+    return document.execCommand("copy");
   } catch {
     return false;
+  } finally {
+    ta.remove();
+    if (previous instanceof HTMLElement) previous.focus({ preventScroll: true });
   }
+}
+
+/** 让原生锚点和图鉴跳转都能交还滚动控制权。 */
+export function followScroll(target: HTMLElement) {
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+  if (reduce.matches) return;
+  const input = new AbortController();
+  const options = { signal: input.signal };
+  const cancel = () => {
+    input.abort();
+    // Firefox 会忽略零位移。沿用 IR-07，在同一帧中止再复位。
+    const y = window.scrollY;
+    window.scrollTo({ top: y > 0 ? y - 1 : 1, behavior: "instant" });
+    window.scrollTo({ top: y, behavior: "instant" });
+  };
+  window.addEventListener("scrollend", () => input.abort(), options);
+  window.addEventListener("wheel", cancel, { ...options, passive: false });
+  window.addEventListener("pointerdown", cancel, options);
+  window.addEventListener("keydown", cancel, options);
+  reduce.addEventListener("change", () => {
+    input.abort();
+    target.scrollIntoView({ behavior: "instant" });
+  }, options);
 }
 
 /** 平滑滚动到元素；减少动效时直接跳转。 */
 export function scrollToId(id: string) {
   const el = document.getElementById(id);
   if (!el) return;
+  const target = el.querySelector<HTMLElement>(".ex-item, .ls-bar, h1, h2");
+  if (target) {
+    if (target.matches("h1, h2")) target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+  }
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  followScroll(el);
+  el.scrollIntoView({ behavior: reduce ? "instant" : "smooth", block: "start" });
 }

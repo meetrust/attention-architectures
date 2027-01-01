@@ -1,67 +1,69 @@
 import * as React from "react";
-import { Toasty, useKumoToastManager } from "@cloudflare/kumo";
-import { MotionConfig, useReducedMotion } from "motion/react";
-import { GROUPS, VERSION_BY_ID, type Group } from "./data";
-import { copyText, scrollToId } from "./components/common";
+import { Dialog } from "@cloudflare/kumo";
+import { MotionConfig } from "motion/react";
+import { GROUPS, VERSION_BY_ID } from "./data";
+import { followScroll, scrollToId, useMedia } from "./components/common";
 import { Hero } from "./components/Hero";
 import { Routes } from "./components/Routes";
-import { Explorer, groupExcerpt } from "./components/Explorer";
+import { Explorer } from "./components/Explorer";
 import { Layers } from "./components/Layers";
 import { SourceTable, Sources } from "./components/Reference";
 import { COMPARE_MAX, CompareDialog, CompareTray } from "./components/Compare";
-import { BackToTop, Footer, Nav, Palette } from "./components/Chrome";
+import { BackToTop, Footer, Palette } from "./components/Chrome";
 import { MotionPauseProvider } from "./components/SceneStage";
 import { motionTokens } from "./motion";
 
 function Shell() {
-  const toast = useKumoToastManager();
-  const [sel, setSel] = React.useState(GROUPS[0].id);
+  const [sel, setSel] = React.useState(() =>
+    (GROUPS.find((g) => location.hash === `#g-${g.id}`) ?? GROUPS[0]).id,
+  );
   const [compare, setCompare] = React.useState<string[]>([]);
+  const [limit, setLimit] = React.useState(false);
   const [cmpOpen, setCmpOpen] = React.useState(false);
   const [palOpen, setPalOpen] = React.useState(false);
   const [stackFocus, setStackFocus] = React.useState<string | null>(null);
 
-  // Ctrl / ⌘ + K 打开快速定位
+  const jump = React.useRef(0);
   React.useEffect(() => {
+    const cancel = () => window.clearTimeout(jump.current);
     const onKey = (e: KeyboardEvent) => {
+      cancel();
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        setPalOpen((o) => !o);
+        if (!cmpOpen) setPalOpen((o) => !o);
       }
     };
+    window.addEventListener("pointerdown", cancel);
+    window.addEventListener("wheel", cancel, { passive: true });
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
+    return () => {
+      cancel();
+      window.removeEventListener("pointerdown", cancel);
+      window.removeEventListener("wheel", cancel);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [cmpOpen]);
   const openGroup = React.useCallback((id: string) => {
     setSel(id);
     const narrow = window.matchMedia("(max-width: 759px)").matches;
-    if (!narrow) { window.requestAnimationFrame(() => scrollToId("explorer")); return; }
-    // 窄屏：先让上一组的详情收起、这一组展开（一个 dur），布局到位后再滚动。
-    // 同时滚动会落到旧位置（收起的详情在上方时偏差可达 500px 以上），展开测高还会把刚开始的平滑滚动拉回原处
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    window.setTimeout(() => scrollToId(`g-${id}`), reduce ? 0 : motionTokens().dur + 32);
+    // 窄屏等上一组收起后再定位，期间有新操作就取消。
+    window.clearTimeout(jump.current);
+    jump.current = window.setTimeout(() => scrollToId(`g-${id}`), narrow && !reduce ? motionTokens().dur + 32 : 0);
   }, []);
 
   const toggleCompare = (id: string, next: boolean) => {
-    setCompare((cur) => {
-      if (!next) return cur.filter((x) => x !== id);
-      if (cur.includes(id)) return cur;
-      if (cur.length >= COMPARE_MAX) {
-        toast.add({ title: `最多同时对比 ${COMPARE_MAX} 组`, description: "先在下方对比栏移出一组，再加入新的。", variant: "warning" });
-        return cur;
+    if (compare.includes(id) === next) return;
+    if (next && compare.length >= COMPARE_MAX) {
+      setLimit(true);
+      // 键盘超限后可直接打开对比，不必穿过余下的模型行。
+      if (document.activeElement?.matches('[role="checkbox"]:focus-visible')) {
+        document.getElementById("compare-start")?.focus({ preventScroll: true });
       }
-      return [...cur, id];
-    });
-  };
-
-  const onCopy = async (g: Group) => {
-    const ok = await copyText(groupExcerpt(g));
-    toast.add(
-      ok
-        ? { title: "已复制本组摘录", description: `${g.no} ${g.title}：原文架构、技术路线与参考文献链接。`, variant: "success" }
-        : { title: "复制失败", description: "浏览器拦截了剪贴板，请在第 04 节的原表中手动选取。", variant: "error" },
-    );
+      return;
+    }
+    setLimit(false);
+    setCompare(next ? [...compare, id] : compare.filter((x) => x !== id));
   };
 
   const showStack = (versionId: string) => {
@@ -73,40 +75,56 @@ function Shell() {
   };
 
   return (
-    <div className="app ts-dot-bg isolate" data-tray={compare.length ? "on" : undefined}>
+    <div
+      className="app ts-dot-bg isolate"
+      data-tray={compare.length ? "on" : undefined}
+      inert={cmpOpen || palOpen}
+      onClick={(e) => {
+        if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        const link = (e.target as Element).closest<HTMLAnchorElement>('a[href^="#"]');
+        const target = link && document.getElementById(link.hash.slice(1));
+        if (target) followScroll(target);
+      }}
+      onMouseDown={(e) => {
+        // 保留弹窗焦点直到遮罩 click，否则 Firefox 触摸引起的失焦会让 Kumo 忽略这次关闭。
+        const el = e.target;
+        if (e.currentTarget.inert && el instanceof Element && el.matches('[role="presentation"]') && !el.closest('[role="dialog"]')) {
+          e.preventDefault();
+        }
+      }}
+    >
       <a className="skip" href="#routes">跳到正文</a>
-      <Nav onPalette={() => setPalOpen(true)} />
+      <Palette open={palOpen} setOpen={setPalOpen} openGroup={openGroup} />
       <main>
         <Hero />
         <Routes onOpen={openGroup} />
-        <Explorer sel={sel} setSel={setSel} compare={compare} onToggleCompare={toggleCompare} onCopy={onCopy} onShowStack={showStack} />
+        <Explorer sel={sel} setSel={setSel} compare={compare} onToggleCompare={toggleCompare} onShowStack={showStack} />
+        <Dialog.Root open={cmpOpen} onOpenChange={setCmpOpen}>
+          <CompareTray
+            ids={compare}
+            limit={limit}
+            onRemove={(id) => toggleCompare(id, false)}
+            onClear={() => { setLimit(false); setCompare([]); }}
+          />
+          <CompareDialog ids={compare} />
+        </Dialog.Root>
         <Layers focus={stackFocus && VERSION_BY_ID[stackFocus]?.stack ? stackFocus : null} />
         <SourceTable />
         <Sources />
       </main>
       <Footer />
-      <CompareTray
-        ids={compare}
-        onRemove={(id) => toggleCompare(id, false)}
-        onClear={() => setCompare([])}
-        onOpen={() => setCmpOpen(true)}
-      />
-      <CompareDialog ids={compare} open={cmpOpen && compare.length >= 2} setOpen={setCmpOpen} />
-      <Palette open={palOpen} setOpen={setPalOpen} openGroup={openGroup} />
-      <BackToTop />
+      {!compare.length && <BackToTop />}
     </div>
   );
 }
 
 export function App() {
-  const reduce = useReducedMotion();
+  const reduce = useMedia("(prefers-reduced-motion: reduce)");
   return (
-    <MotionConfig reducedMotion="user" transition={reduce ? { duration: 0 } : { duration: motionTokens().dur / 1000, ease: motionTokens().ease }}>
-      <Toasty>
-        <MotionPauseProvider>
-          <Shell />
-        </MotionPauseProvider>
-      </Toasty>
+    <MotionConfig reducedMotion={reduce ? "always" : "never"} transition={reduce ? { duration: 0 } : { duration: motionTokens().dur / 1000, ease: motionTokens().ease }}>
+      <MotionPauseProvider reduce={reduce}>
+        <Shell />
+      </MotionPauseProvider>
     </MotionConfig>
   );
 }

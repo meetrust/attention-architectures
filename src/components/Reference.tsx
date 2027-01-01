@@ -6,9 +6,9 @@ import { SectionHead, Tail, glue } from "./common";
 import { ScrollFade } from "./ScrollFade";
 
 /* ---------- 04 原表对照 ---------- */
-export function SourceTable() {
+export function SourceTable({ indexed = false }) {
   return (
-    <section className="sec wrap" id="table" aria-labelledby="table-h">
+    <section tabIndex={-1} className="sec wrap" id="table" aria-labelledby="table-h">
       <SectionHead idx="04" title="原表对照" meta="Source table" id="table-h" />
       <p className="sec-lead"><Tail>与原文表格一致，方便引用；MiMo-V2-Flash 一行的层数已按官方 README 更正。参考文献编号可以跳到第 05 节。</Tail></p>
       <ScrollFade className="tbl sticky-first src-tbl" label="原表：11 组模型的 Attention 架构与技术路线">
@@ -25,7 +25,7 @@ export function SourceTable() {
             {GROUPS.map((g) => {
               const refs = [...new Set(g.versions.flatMap((v) => v.refs))];
               return (
-                <Table.Row key={g.id}>
+                <Table.Row key={g.id} id={indexed ? `g-${g.id}` : undefined}>
                   <Table.Cell>
                     <span className="t-no">{g.no}</span>{" "}
                     <span className="t-title"><Tail>{g.title}</Tail></span>
@@ -61,14 +61,14 @@ export function SourceTable() {
 /* ---------- 05 参考资料 ---------- */
 export function Sources() {
   return (
-    <section className="sec wrap" id="sources" aria-labelledby="sources-h">
+    <section tabIndex={-1} className="sec wrap" id="sources" aria-labelledby="sources-h">
       <SectionHead idx="05" title="参考资料" meta="Sources" id="sources-h" />
       <p className="sec-lead"><Tail>官方技术文档、模型仓库与公开研究论文，编号与原文一致。</Tail></p>
       <ol className="refs">
         {REFS.map((r) => {
           const used = VERSIONS.filter((v) => v.refs.includes(r.no)).map((v) => v.name);
           return (
-            <li key={r.no} id={`ref-${refLabel(r.no)}`}>
+            <li key={r.no} tabIndex={-1} id={`ref-${refLabel(r.no)}`}>
               <span className="rno">{refLabel(r.no)}</span>
               <div>
                 <a href={r.url} target="_blank" rel="noopener">
