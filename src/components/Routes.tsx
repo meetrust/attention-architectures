@@ -16,7 +16,7 @@ const stageVersions = (s: Stage) => s.versions.map((id) => VERSION_BY_ID[id].nam
 
 const SCALE = 12; // 条形刻度上限：0、3、6、9、12，与 25% 网格线对齐
 
-export function Routes({ onOpen }: { onOpen: (groupId: string) => void }) {
+export function Routes({ onOpen }: { onOpen?: (groupId: string) => void }) {
   const [pin, setPin] = React.useState<FamId | null>(null);
   const total = GROUPS.length;
   const sparse = FAMILY_COUNTS.find((f) => f.fam.id === "sparse")!;
@@ -24,8 +24,9 @@ export function Routes({ onOpen }: { onOpen: (groupId: string) => void }) {
   const full = FAMILY_COUNTS.find((f) => f.fam.id === "full")!;
 
   return (
-    <section className="sec wrap" id="routes" aria-labelledby="routes-h">
+    <section tabIndex={-1} className="sec wrap" id="routes" aria-labelledby="routes-h">
       <SectionHead idx="01" title="技术路线迁移" meta="Routes" id="routes-h" />
+      {onOpen && <>
       <p className="sec-lead">
         <Tail>图的上方是回放：选一组模型，逐个版本看机制怎么增减。下方每一行是一组模型，箭头表示版本演进，圆点是这一段用到的机制。点选一类机制，相关的组保持清晰、其余变淡，再点一次取消；点击任一段路线可以跳到架构图鉴。</Tail>
       </p>
@@ -42,6 +43,7 @@ export function Routes({ onOpen }: { onOpen: (groupId: string) => void }) {
           </FilterButton>
         ))}
       </div>
+      </>}
 
       <div className="route-figs">
         <figure className="fig" aria-labelledby="fig02-cap">
@@ -50,7 +52,7 @@ export function Routes({ onOpen }: { onOpen: (groupId: string) => void }) {
             <span>{glue(pin ? `高亮：${FAM[pin].name}` : `${total} 组模型 · 箭头为版本演进`)}</span>
           </figcaption>
           <div className="fig-body">
-            <RouteReplay />
+            {onOpen && <RouteReplay />}
             <ol className="routes">
               {GROUPS.map((g) => {
                 const hit = !pin || groupFamilies(g).includes(pin);
@@ -69,7 +71,7 @@ export function Routes({ onOpen }: { onOpen: (groupId: string) => void }) {
                         return (
                           <li key={s.route + i}>
                             {i > 0 ? <RouteArrow /> : null}
-                            <button
+                            {onOpen ? <button
                               type="button"
                               className="stage"
                               data-hit={on}
@@ -80,7 +82,7 @@ export function Routes({ onOpen }: { onOpen: (groupId: string) => void }) {
                               <FamDots fams={sf} />
                               <span className="rt">{s.route}</span>{" "}
                               <span className="vn">{glue(vn)}</span>
-                            </button>
+                            </button> : <a className="stage" href={`#g-${g.id}`}>{s.route} · {glue(vn)}</a>}
                           </li>
                         );
                       })}

@@ -1,5 +1,11 @@
 /* 不分层的少量补丁：只在特定环境生效，需要压过 Kumo 的工具类。 */
 
+/* Firefox 触摸 display:contents 内的文字会丢失 click，让按钮本身接收命中。 */
+button[data-ts-size] .contents { pointer-events: none; }
+
+/* 点按后直接用方向键切图，Firefox 对异步移入的焦点不一定匹配 :focus-visible。 */
+.kumo-tabs-list [data-kumo-part="tab"]:focus:not(:focus-visible) { outline: 2px solid var(--amber); outline-offset: -2px; }
+
 /* iOS Safari：输入框字号小于 16px 时，聚焦会把页面放大，横向出现滚动 */
 @supports (-webkit-touch-callout: none) {
   .ex-q input { font-size: 16px; }
@@ -10,4 +16,15 @@
 @media (forced-colors: active) {
   .ex-item[aria-current="true"],
   .rp-ver[aria-current="step"] { outline: 2px solid Highlight; outline-offset: 2px; }
+}
+
+/* 定位框的输入与结果共用同一个浮层底色，保留 Kumo 的分隔线、焦点和高亮。 */
+.quick-find > .bg-kumo-elevated, .quick-find > .bg-kumo-elevated > .bg-kumo-base { background-color: transparent; }
+
+@media (max-width: 759px) and (height > 480px), (width < 540px) {
+  :root { --nav-h: calc(var(--h-btn) + var(--h-nav-link) + var(--sp-4)); }
+}
+@media (pointer: coarse) {
+  .quick-find [role="option"] { min-height: var(--h-btn); }
+  :is(.tray-acts, .cmp-head, .nav-act) button:not(.totop), .motion-pause, [role="dialog"] [data-kumo-part="close"] { min-width: var(--h-btn); min-height: var(--h-btn); }
 }

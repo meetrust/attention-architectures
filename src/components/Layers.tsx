@@ -6,7 +6,8 @@ import { FAM, MAX_DEPTH, STACKED, stackCounts, type FamId } from "../data";
 import { TsButton } from "../kumo-ts/adapters";
 import { isMode } from "../scene/attention";
 import { FlowStage } from "./FlowStage";
-import { SectionHead, Tail, cvar, glue } from "./common";
+import { MotionPause } from "./SceneStage";
+import { SectionHead, Tail, cvar, figureTabs, glue } from "./common";
 
 const READ_T = 12; // 与 FIG.01 默认的查询位置一致
 // 逐层播放：机制刚切换的层多停一会儿，让读取图画完；同类层连续时走快一些
@@ -27,12 +28,13 @@ const LEGEND = (() => {
   return [...seen.values()];
 })();
 
-function StackRow({ v, mode, cur, setCur, focused }: {
+function StackRow({ v, mode, cur, setCur, focused, interactive }: {
   v: (typeof STACKED)[number];
   mode: Mode;
   cur: Cur;
   setCur: (c: Cur) => void;
   focused: boolean;
+  interactive: boolean;
 }) {
   const s = v.stack!;
   const n = s.seq.length;
@@ -75,13 +77,13 @@ function StackRow({ v, mode, cur, setCur, focused }: {
           <div
             ref={barRef}
             className="ls-bar"
-            role="slider"
-            tabIndex={0}
+            role={interactive ? "slider" : "img"}
+            tabIndex={interactive ? 0 : undefined}
             aria-label={`${v.name} 层序`}
-            aria-valuemin={1}
-            aria-valuemax={n}
-            aria-valuenow={value}
-            aria-valuetext={`第 ${value} / ${n} 层：${kind.label}，${FAM[kind.fam].name}`}
+            aria-valuemin={interactive ? 1 : undefined}
+            aria-valuemax={interactive ? n : undefined}
+            aria-valuenow={interactive ? value : undefined}
+            aria-valuetext={interactive ? `第 ${value} / ${n} 层：${kind.label}，${FAM[kind.fam].name}` : undefined}
             onKeyDown={key}
             onPointerDown={(e) => {
               drag.current = true;
@@ -115,18 +117,32 @@ function StackRow({ v, mode, cur, setCur, focused }: {
   );
 }
 
-export function Layers({ focus }: { focus: string | null }) {
+export function Layers({ focus, interactive = true }: { focus: string | null; interactive?: boolean }) {
   const [mode, setMode] = React.useState<Mode>("abs");
   // 默认停在第一个版本的第 1 层：下方的读取图一打开就有内容
   const [cur, setCurRaw] = React.useState<Cur>({ id: STACKED[0].id, i: 1 });
   const [playing, setPlaying] = React.useState(false);
+  const panel = React.useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = React.useState(false);
+  const { reduce, paused } = React.useContext(MotionPause);
+  React.useEffect(() => {
+    let inView = false;
+    const update = () => setVisible(inView && !document.hidden);
+    const observer = new IntersectionObserver(([entry]) => { inView = entry.isIntersecting; update(); });
+    observer.observe(panel.current!);
+    document.addEventListener("visibilitychange", update);
+    return () => { observer.disconnect(); document.removeEventListener("visibilitychange", update); };
+  }, []);
+  React.useEffect(() => {
+    if (paused || reduce) setPlaying(false);
+  }, [paused, reduce]);
   // 手动拖动、键盘或从图鉴跳来时停止播放
   const setCur = React.useCallback((c: Cur) => { setPlaying(false); setCurRaw(c); }, []);
   React.useEffect(() => { if (focus) setCur({ id: focus, i: 1 }); }, [focus, setCur]);
 
   // 逐层播放：从当前层往后走，走到最后一层停下
   React.useEffect(() => {
-    if (!playing) return;
+    if (!playing || !visible) return;
     const v = STACKED.find((x) => x.id === cur.id)!;
     const { seq, kinds } = v.stack!;
     if (cur.i >= seq.length) { setPlaying(false); return; }
@@ -134,7 +150,7 @@ export function Layers({ focus }: { focus: string | null }) {
     const wait = cur.i === 1 || fam(cur.i) !== fam(cur.i - 1) ? DWELL_SWITCH : DWELL_SAME;
     const id = window.setTimeout(() => setCurRaw({ id: v.id, i: cur.i + 1 }), wait);
     return () => window.clearTimeout(id);
-  }, [playing, cur]);
+  }, [playing, visible, cur]);
 
   const togglePlay = () => {
     if (playing) { setPlaying(false); return; }
@@ -151,24 +167,25 @@ export function Layers({ focus }: { focus: string | null }) {
   const before = kinds.map((_, k) => seq.slice(0, cur.i).filter((x) => x === k).length);
 
   return (
-    <section className="sec wrap" id="layers" aria-labelledby="layers-h">
+    <section tabIndex={-1} className="sec wrap" id="layers" aria-labelledby="layers-h">
       <SectionHead idx="03" title="层序对照" meta="Layer stacks" id="layers-h" />
       <p className="sec-lead">
-        <Tail>{`原文给出总层数的 ${STACKED.length} 个版本，按原文的交错规则逐层画成条码：一格是一层，颜色是机制。鼠标移过或手指在条码上横向滑动可以逐层查看；键盘聚焦后用方向键。条码下方的读取图跟着当前层切换，也可以点“逐层播放”自动走完一个模型。`}</Tail>
+        <Tail>{`原文给出总层数的 ${STACKED.length} 个版本，按原文的交错规则逐层画成条码：一格是一层，颜色是机制。`}</Tail>
+        {interactive && <Tail>鼠标移过或手指在条码上横向滑动可以逐层查看；键盘聚焦后用方向键。条码下方的读取图跟着当前层切换，也可以点“逐层播放”自动走完一个模型。</Tail>}
       </p>
       <figure className="fig" aria-labelledby="fig04-cap">
         <figcaption id="fig04-cap">
           <b>FIG.04&nbsp;· 层序条码</b>
-          <span>{mode === "abs" ? "按层号对齐：条码越长，层数越多" : "按比例拉伸：只比较交错比例"}</span>
+          <span>{mode === "abs" ? "按层号对齐，长度表示层数" : "按比例拉伸，比较交错比例"}</span>
         </figcaption>
         <div className="fig-body">
           <div className="ls-ctrl">
-            <Tabs
+            {interactive && <Tabs
               variant="segmented"
               value={mode}
               onValueChange={(m) => setMode(m as Mode)}
-              tabs={[{ value: "abs", label: "按层号对齐" }, { value: "fit", label: "按比例拉伸" }]}
-            />
+              {...figureTabs("层序对齐方式", "layers-panel", [{ value: "abs", label: "按层号对齐" }, { value: "fit", label: "按比例拉伸" }])}
+            />}
             <ul className="fig-key ls-key" aria-label="层类型图例">
               {LEGEND.map((e) => (
                 <li key={e.fam} style={cvar(e.fam)}>
@@ -178,14 +195,14 @@ export function Layers({ focus }: { focus: string | null }) {
               ))}
             </ul>
           </div>
-          <div className="ls-rows" data-playing={playing || undefined}>
+          <div className="ls-rows" id="layers-panel" role={interactive ? "tabpanel" : undefined} aria-labelledby={interactive ? `tab-${mode}` : undefined} data-playing={playing || undefined}>
             {STACKED.map((v) => (
-              <StackRow key={v.id} v={v} mode={mode} cur={cur} setCur={setCur} focused={focus === v.id} />
+              <StackRow key={v.id} v={v} mode={mode} cur={cur} setCur={setCur} focused={focus === v.id} interactive={interactive} />
             ))}
           </div>
-          <div className="ls-panel">
+          {interactive && <div className="ls-panel" ref={panel}>
             <div className="ls-side">
-              <p className="ls-read" aria-hidden="true">
+              <p className="ls-read" data-ts-surface="note" aria-hidden="true">
                 <span><b>{glue(active.name)}</b>&nbsp;· 第 <b>{cur.i}</b>&nbsp;/ {seq.length} 层</span>
                 <span className="lvl" style={cvar(ak.fam)}>{glue(`${ak.label} · ${FAM[ak.fam].name}`)}</span>
                 <span>到这一层为止：{kinds.map((k, i) => `${before[i]} ${k.label}`).join("、")}</span>
@@ -204,7 +221,7 @@ export function Layers({ focus }: { focus: string | null }) {
                 label={`${active.name} 第 ${cur.i} 层 ${ak.label} 的读取示意：${FAM[ak.fam].name}，查询位置 t = ${READ_T}。`}
               />
             ) : null}
-          </div>
+          </div>}
         </div>
         <div className="fig-foot">
           <ul className="ls-rules">

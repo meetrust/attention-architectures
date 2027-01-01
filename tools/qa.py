@@ -10,7 +10,7 @@ import asyncio, json, pathlib, sys
 from playwright.async_api import async_playwright
 
 URL = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:4173/"
-ONLY = sys.argv[2] if len(sys.argv) > 2 else "all"   # all | widths | overflow | interaction | states | modes | patterns
+ONLY = sys.argv[2] if len(sys.argv) > 2 else "all"   # all | widths | overflow | interaction | states | modes | patterns | entry
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 AXE = (ROOT / "node_modules/axe-core/axe.min.js").read_text()
 OUT = ROOT / "qa-out"
@@ -115,7 +115,7 @@ SIZES_JS = r"""() => {
   const groups = {
     'chip 26': '.hero-sub [data-kumo-component="Badge"], .ver-mech [data-kumo-component="Badge"], .cmp-chips [data-kumo-component="Badge"], .lvl',
     'route pill 26': '.route-pill',
-    'tray chip 26': '.tray-chip',
+    'tray chip': '.tray-chip',
     'filter 36': '[data-ts-variant="filter"]',
     'action 36': '[data-kumo-component="Button"]:not([data-ts-variant="filter"]):not([data-size="sm"])',
     'stage 36': '.stage',
@@ -124,7 +124,8 @@ SIZES_JS = r"""() => {
     'back-to-top 44': '.totop',
     'input 36': 'input[data-kumo-component="Input"]',
     'select 36': 'button[data-kumo-component="Select"], [data-kumo-component="Select"] button',
-    'tab 36 track': '[role="tablist"]',
+    'tablist': '[role="tablist"]',
+    'tab button': '[role="tab"]',
   };
   const out = {};
   for (const [k, sel] of Object.entries(groups)) {
@@ -282,16 +283,16 @@ async def interactions(b):
     w_fit = await pg.evaluate("document.querySelectorAll('.ls-bar')[1].getBoundingClientRect().width")
     print("  GLM-5.3-Flash bar width abs/fit:", round(w_abs), round(w_fit))
     if not w_fit > w_abs * 1.9: fail("interaction", "proportional mode did not widen the 45-layer bar")
-    # compare: add 4 -> toast + 3 kept, open dialog
+    # compare: add 4 -> inline limit + 3 kept, open dialog
     for gid in ["qwen", "kimi", "minimax", "deepseek"]:
         await pg.locator(f"#g-{gid} .ex-item").click(); await pg.wait_for_timeout(450)
         await pg.locator("#ex-pane").get_by_text("加入对比").click(); await pg.wait_for_timeout(300)
     s4 = await pg.evaluate(STATE_JS)
-    toast = await pg.locator("[role=region][aria-live]").inner_text()
-    print("  compare tray chips:", s4["tray"], "| toast:", toast.replace("\n", " ")[:60])
+    limit = await pg.locator(".tray [role=status]").inner_text()
+    print("  compare tray chips:", s4["tray"], "| status:", limit.replace("\n", " ")[:60])
     l = await pg.evaluate(LAYOUT_JS)
     if l["fixedOut"]: fail("layout", f"desktop tray outside viewport {l['fixedOut']}")
-    if s4["tray"] != 3 or "最多" not in toast: fail("interaction", "compare limit not enforced")
+    if s4["tray"] != 3 or "最多" not in limit: fail("interaction", "compare limit not enforced")
     await pg.get_by_role("button", name="开始对比").click(); await pg.wait_for_timeout(700)
     dlg = await pg.locator("[role=dialog]").count()
     cols = await pg.locator(".cmp-col").count()
@@ -398,6 +399,9 @@ async def states(b):
         ctx = await b.new_context(viewport={"width": w, "height": h}, has_touch=touch, is_mobile=touch)
         pg = await ctx.new_page(); await pg.goto(URL); await settle(pg)
         click = (lambda loc: loc.tap()) if touch else (lambda loc: loc.click())
+        heights = await pg.get_by_role("tab").evaluate_all("tabs => tabs.map(b => b.getBoundingClientRect().height)")
+        if len(heights) != 8 or any(h != (48 if touch else 36) for h in heights):
+            fail("tabs", f"{w}px actual tab buttons {heights}")
         for gid in ["qwen", "kimi", "minimax", "ring", "deepseek", "glm", "step", "mimo", "hunyuan", "longcat", "hysparse"]:
             item = pg.locator(f"#g-{gid} .ex-item")
             if await item.get_attribute("aria-current") != "true": await click(item)
@@ -459,14 +463,24 @@ async def states(b):
         for v in ["kimi-k3", "glm-5.3-flash", "step-3.5-flash", "mimo-v2-flash"]:
             await pg.evaluate(f"document.getElementById('ls-{v}').querySelector('.ls-bar').focus()"); await pg.keyboard.press("End"); await pg.wait_for_timeout(100)
             report(f"{w}px barcode {v}", await pg.evaluate(TEXT_JS), await pg.evaluate(LAYOUT_JS)); n += 1
-        for gid in ["kimi", "minimax", "hysparse"]:
+        for gid in ["kimi", "minimax", "hysparse", "ring"]:
             item = pg.locator(f"#g-{gid} .ex-item")
             if await item.get_attribute("aria-current") != "true": await click(item); await pg.wait_for_timeout(450)
             await click(pg.locator(f"#exd-{gid}").get_by_text("加入对比")); await pg.wait_for_timeout(350)
         report(f"{w}px compare tray", await pg.evaluate(TEXT_JS), await pg.evaluate(LAYOUT_JS)); n += 1
+        if await pg.locator(".tray-chip").count() != 3 or not await pg.locator(".tray-limit").is_visible():
+            fail("interaction", f"{w}px missing full selection or limit message")
+        for action in await pg.locator(".tray-acts button, .totop").all():
+            if not await action.evaluate("""e => { const r = e.getBoundingClientRect();
+              return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }"""):
+                fail("interaction", f"{w}px covered action {await action.evaluate('e => e.ariaLabel || e.innerText')}")
         await click(pg.get_by_role("button", name="开始对比")); await pg.wait_for_timeout(700)
         report(f"{w}px compare dialog", await pg.evaluate(TEXT_JS), await pg.evaluate(LAYOUT_JS)); n += 1
+        if not await pg.get_by_role("dialog").evaluate("d => d.contains(document.activeElement) && document.querySelector('.app').inert"):
+            fail("interaction", f"{w}px compare did not isolate the background")
         await pg.keyboard.press("Escape"); await pg.wait_for_timeout(400)
+        if not await pg.get_by_role("button", name="开始对比").evaluate("e => e === document.activeElement"):
+            fail("interaction", f"{w}px compare did not return focus")
         await pg.keyboard.press("Control+k"); await pg.wait_for_timeout(400); await pg.keyboard.type("不存在的模型"); await pg.wait_for_timeout(300)
         report(f"{w}px palette empty", await pg.evaluate(TEXT_JS), await pg.evaluate(LAYOUT_JS)); n += 1
         await pg.keyboard.press("Escape"); await pg.wait_for_timeout(300)
@@ -505,6 +519,12 @@ async def modes(b):
         cs = await pg.evaluate("getComputedStyle(document.documentElement).colorScheme")
         print(f"  host data-theme={host}: body {bg}, h1 {ink}, html color-scheme {cs}")
         if bg != "rgb(244, 246, 249)" or ink != "rgb(18, 24, 38)" or cs != "light": fail("theme", f"page leaves the Day theme when the host sets data-theme={host}")
+    switch = pg.get_by_role("button", name="暗夜模式")
+    for mode, color in (("dark", "rgb(10, 13, 20)"), ("light", "rgb(244, 246, 249)")):
+        await switch.click()
+        await pg.wait_for_timeout(300)
+        if await pg.locator("body").get_attribute("data-mode") != mode or await pg.evaluate("getComputedStyle(document.body).backgroundColor") != color:
+            fail("theme", f"theme switch did not apply {mode}")
     await ctx.close()
     # 视口外的动画图直接画出终态：不滚动、刚加载完就整页截图时，FIG.02 / FIG.04 也不缺内容（打印、预览同理）
     for w, h in [(1440, 900), (320, 640)]:
@@ -526,7 +546,7 @@ async def modes(b):
     running = await pg.evaluate("document.querySelectorAll('.scene-stage .pkt').length")
     btns = pg.locator("[data-motion-pause]")
     place = await pg.evaluate("""(() => { const b = document.querySelectorAll('[data-motion-pause]'); const st = document.querySelector('.scene-stage');
-      return { n: b.length, first: !!b[0] && !!(b[0].compareDocumentPosition(st) & Node.DOCUMENT_POSITION_FOLLOWING), fig: b[0]?.parentElement?.nextElementSibling?.querySelector('figcaption b')?.textContent.slice(0, 6) }; })()""")
+      return { n: b.length, first: !!b[0] && !!(b[0].compareDocumentPosition(st) & Node.DOCUMENT_POSITION_FOLLOWING), fig: b[0]?.closest('figure')?.querySelector('figcaption b')?.textContent.slice(0, 6) }; })()""")
     await btns.click(); await pg.wait_for_timeout(300)
     a = await pg.evaluate(PKTS); await pg.wait_for_timeout(1200); z = await pg.evaluate(PKTS)
     state = await pg.evaluate("({ motion: document.documentElement.dataset.motion, label: document.querySelector('[data-motion-pause]').textContent, events: window.__tsm })")
@@ -615,6 +635,40 @@ async def patterns(b):
         if top is None or not 0 <= top <= 160: fail("interaction", f"route {i + 1} jump did not land on its group (y = {top})")
     await ctx.close()
 
+async def entry(b):
+    # 仅检查本地生产构建。禁用脚本和入口加载失败是两条不同路径。
+    page = await b.new_page(viewport={"width": 390, "height": 844})
+    await page.goto(URL)
+    await page.locator("#hero-h").wait_for()
+    src = await page.locator('script[type="module"][src]').evaluate("e => e.src")
+    if await page.locator(".noscript").count(): fail("entry", "fallback remains after mount")
+    await page.close()
+    for enabled in (False, True):
+        page = await b.new_page(viewport={"width": 390, "height": 844}, java_script_enabled=enabled)
+        if enabled: await page.route(src, lambda route: route.abort())
+        await page.goto(URL)
+        rows = await page.locator(".noscript tbody tr:visible").count()
+        refs = await page.locator(".noscript li:visible").count()
+        print("  entry blocked" if enabled else "  scripts disabled", rows, "groups", refs, "references")
+        if (rows, refs) != (11, 22) or not await page.locator('.noscript a[href="?retry"]').is_visible():
+            fail("entry", f"unreadable fallback with JavaScript enabled={enabled}")
+        if await page.locator("figcaption:visible").count() != 4:
+            fail("entry", "the static atlas lost a figure")
+        if enabled:
+            await page.unroute(src)
+            await page.locator('.noscript a[href="?retry"]').click()
+            await page.wait_for_url("**?retry", wait_until="load")
+            await page.locator("#hero-h").wait_for()
+            # 静态页也有标题，重试后须能操作真正的图示。
+            tab = page.locator("#tab-sparse")
+            if await page.locator(".noscript").count() or not await tab.is_visible():
+                fail("entry", "retry did not mount the interactive atlas")
+            else:
+                await tab.click()
+                if await tab.get_attribute("aria-selected") != "true":
+                    fail("entry", "retry did not restore figure controls")
+        await page.close()
+
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch()
@@ -626,6 +680,7 @@ async def main():
         if ONLY in ("all", "states"): await states(b)
         if ONLY in ("all", "modes"): await modes(b)
         if ONLY in ("all", "patterns"): await patterns(b)
+        if ONLY in ("all", "entry"): await entry(b)
         await b.close()
     print("\n" + ("ALL CHECKS PASSED" if not FAIL else f"{len(FAIL)} FAILURES:\n" + "\n".join(FAIL)))
     sys.exit(1 if FAIL else 0)

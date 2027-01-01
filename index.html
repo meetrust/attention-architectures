@@ -4,7 +4,11 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#f4f6f9" />
-    <meta name="color-scheme" content="light" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      document.documentElement.classList.add("loading");
+      document.addEventListener("DOMContentLoaded", () => document.documentElement.classList.remove("loading"), { once: true });
+    </script>
     <meta name="description" content="大模型 Attention 架构与技术路线对照：11 组国产大模型的混合线性注意力、滑动窗口注意力与动态稀疏注意力，含路线迁移图、架构图鉴、层序条码与参考文献。" />
     <meta name="format-detection" content="telephone=no" />
     <title>大模型 Attention 架构与技术路线对照</title>
@@ -12,12 +16,17 @@
   </head>
   <!-- 主题属性放在 body 上：claude.ai 会在 <html> 上写自己的 data-theme（dark / light），放在 html 上会被覆盖成暗夜 token -->
   <body data-theme="day" data-mode="light">
+    <script>
+      if (matchMedia("(prefers-color-scheme: dark)").matches) {
+        document.body.removeAttribute("data-theme");
+        document.body.dataset.mode = "dark";
+      }
+    </script>
     <!-- @license lucide-static v1.71.0 - ISC -->
     <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
       <symbol id="i-move-right" viewBox="0 4 24 16"><path d="M18 8L22 12L18 16"/><path d="M2 12H22"/></symbol>
     </svg>
-    <div id="root"></div>
-    <!--noscript-->
+    <div id="root"><!--fallback--></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

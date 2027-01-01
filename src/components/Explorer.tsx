@@ -1,19 +1,22 @@
 import * as React from "react";
-import { Checkbox, Input, Select } from "@cloudflare/kumo";
-import { AnimatePresence, motion } from "motion/react";
+import { Input, Select } from "@cloudflare/kumo";
+import { Checkbox } from "@cloudflare/kumo/primitives/checkbox";
+import { Check, Copy } from "lucide-react";
+import { AnimatePresence, motion, useIsPresent } from "motion/react";
 import { Chip, ResourceButton, TsButton } from "../kumo-ts/adapters";
 import {
   FAM, FAMILIES, GROUPS, REF_BY_NO, groupFamilies, groupHaystack, refLabel, stackCounts,
   type FamId, type Group,
 } from "../data";
-import { FamDots, RouteArrow, SectionHead, Tail, UnitBar, cvar, glue, useMedia } from "./common";
+import { FamDots, RouteArrow, SectionHead, Tail, UnitBar, copyText, cvar, glue, useMedia } from "./common";
 import { stageFams } from "./Routes";
+import { MotionPause } from "./SceneStage";
 import { motionTokens, reflow } from "../motion";
 
 const routeText = (g: Group) => g.stages.map((s) => s.route).join(" → ");
 
 /** 复制用的纯文本摘录：原文架构、技术路线与参考文献链接。 */
-export function groupExcerpt(g: Group) {
+function groupExcerpt(g: Group) {
   const refs = [...new Set(g.versions.flatMap((v) => v.refs))].map((n) => {
     const r = REF_BY_NO[n];
     return `[${refLabel(n)}] ${r.title}｜${r.kind} · ${r.src} · ${r.url}`;
@@ -31,13 +34,14 @@ type DetailProps = {
   g: Group;
   inCompare: boolean;
   onToggleCompare: (id: string, next: boolean) => void;
-  onCopy: (g: Group) => void;
   onShowStack: (versionId: string) => void;
 };
 
-function GroupDetail({ g, inCompare, onToggleCompare, onCopy, onShowStack }: DetailProps) {
+function GroupDetail({ g, inCompare, onToggleCompare, onShowStack }: DetailProps) {
+  const present = useIsPresent();
+  const [copied, setCopied] = React.useState<boolean>();
   return (
-    <article className="exd" id={`exd-${g.id}`} aria-labelledby={`exd-h-${g.id}`}>
+    <article inert={!present} className="exd" id={`exd-${g.id}`} aria-labelledby={`exd-h-${g.id}`}>
       <header className="exd-head">
         <span className="exd-no" aria-hidden="true">{g.no}</span>
         <div>
@@ -91,10 +95,20 @@ function GroupDetail({ g, inCompare, onToggleCompare, onCopy, onShowStack }: Det
         ))}
       </ol>
       <footer className="exd-foot">
-        <Checkbox label="加入对比" checked={inCompare} onCheckedChange={(c) => onToggleCompare(g.id, !!c)} />
+        <label className="compare-check">
+          <Checkbox.Root checked={inCompare} onCheckedChange={(checked) => onToggleCompare(g.id, checked)}>
+            <Checkbox.Indicator><Check aria-hidden="true" /></Checkbox.Indicator>
+          </Checkbox.Root>
+          加入对比
+        </label>
         <div className="acts">
-          <TsButton onClick={() => onCopy(g)}>复制本组摘录</TsButton>
+          <TsButton icon={copied ? <Check /> : <Copy />} onClick={async () => setCopied(await copyText(groupExcerpt(g)))}>复制本组摘录</TsButton>
         </div>
+        <span role="status" className="copy-result">
+          {copied === undefined ? null : copied
+            ? `已复制本组摘录（${g.no} ${g.title}）：原文架构、技术路线与参考文献链接。`
+            : "复制失败。浏览器拦截了剪贴板，请在第 04 节的原表中手动选取。"}
+        </span>
       </footer>
     </article>
   );
@@ -105,16 +119,16 @@ type ExplorerProps = {
   setSel: (id: string) => void;
   compare: string[];
   onToggleCompare: (id: string, next: boolean) => void;
-  onCopy: (g: Group) => void;
   onShowStack: (versionId: string) => void;
 };
 
 const FAM_ITEMS: Record<string, string> = { all: "全部机制", ...Object.fromEntries(FAMILIES.map((f) => [f.id, f.name])) };
 
-export function Explorer({ sel, setSel, compare, onToggleCompare, onCopy, onShowStack }: ExplorerProps) {
+export function Explorer({ sel, setSel, compare, onToggleCompare, onShowStack }: ExplorerProps) {
   const [q, setQ] = React.useState("");
   const [fam, setFam] = React.useState<string>("all");
   const narrow = useMedia("(max-width: 759px)");
+  const { reduce } = React.useContext(MotionPause);
   const needle = q.trim().toLowerCase();
   const list = GROUPS.filter(
     (g) => (!needle || groupHaystack(g).includes(needle)) && (fam === "all" || groupFamilies(g).includes(fam as FamId)),
@@ -130,9 +144,9 @@ export function Explorer({ sel, setSel, compare, onToggleCompare, onCopy, onShow
   const instant = React.useRef(true); // 首次渲染与“跳到某一组”时直接换成结果
   React.useLayoutEffect(() => {
     const items = [...(listRef.current!.children as HTMLCollectionOf<HTMLElement>), emptyRef.current!];
-    reflow(items, (el) => el.dataset.match === "true", origin.current, run.current, instant.current);
+    reflow(items, (el) => el.dataset.match === "true", origin.current, run.current, instant.current || reduce);
     instant.current = false;
-  }, [needle, fam]);
+  }, [needle, fam, reduce]);
 
   // 从路线图或快速定位选中一组、而它被当前搜索或筛选挡住时，清掉筛选，让选中的组可见（不播重排，接着要滚动过去）。
   // 用 layout effect：要在 openGroup 下一帧滚动之前把它显示出来
@@ -151,18 +165,19 @@ export function Explorer({ sel, setSel, compare, onToggleCompare, onCopy, onShow
   }, [narrow, needle, fam]); // 有意不跟随 sel 与 list：只在宽窄屏或筛选条件变化时校正
 
   const detail = (g: Group) => (
-    <GroupDetail g={g} inCompare={compare.includes(g.id)} onToggleCompare={onToggleCompare} onCopy={onCopy} onShowStack={onShowStack} />
+    <GroupDetail g={g} inCompare={compare.includes(g.id)} onToggleCompare={onToggleCompare} onShowStack={onShowStack} />
   );
   const clear = (e: React.MouseEvent) => {
     // 按钮随空状态一起离开：焦点移到搜索框，进入从那里开始
     const input = (e.currentTarget.closest("section") as HTMLElement).querySelector<HTMLInputElement>(".ex-q input");
-    input?.focus();
+    input?.focus({ preventScroll: true });
+    input?.scrollIntoView({ block: "center", behavior: "instant" });
     origin.current = input?.closest(".ex-q") ?? null;
     setQ(""); setFam("all");
   };
 
   return (
-    <section className="sec wrap" id="explorer" aria-labelledby="explorer-h">
+    <section tabIndex={-1} className="sec wrap" id="explorer" aria-labelledby="explorer-h">
       <SectionHead idx="02" title="架构图鉴" meta="Explorer" id="explorer-h" />
       <p className="sec-lead">
         <Tail>按模型族查看每个版本的原文架构、机制分类、重复单元和参考文献。勾选“加入对比”，最多可以把 3 组放在一起看。</Tail>
@@ -182,11 +197,11 @@ export function Explorer({ sel, setSel, compare, onToggleCompare, onCopy, onShow
         <TsButton onClick={clear}>清除筛选</TsButton>
       </div>
       <div className="explorer">
-          <ul className="ex-list" aria-label="模型族" ref={listRef}>
+          <ul className="ex-list" data-ts-role="control-list" aria-label="模型族" ref={listRef}>
             {GROUPS.map((g) => {
               const on = current?.id === g.id;
               return (
-                <li key={g.id} id={`g-${g.id}`} data-match={list.includes(g)}>
+                <li key={g.id} tabIndex={-1} id={`g-${g.id}`} data-match={list.includes(g)}>
                   <button
                     type="button"
                     className="ex-item"

@@ -1,7 +1,8 @@
 /* Tight Surface — component styles. Every value reads a token from tokens.css;
    --c is the per-item data colour (set inline: style="--c: var(--l3)").
    Source: Design System「Tight Surface」project/components/bundle.css (v2.6.2, 2026-11-29);
-   the Google Fonts @import on its first line is removed (fonts are self-hosted, see src/app.css). */
+   nav focus spacing follows Tight Surface 3.0.0 (078f02d54e19).
+   The Google Fonts @import on its first line is removed (fonts are self-hosted, see src/app.css). */
 
 /* ---------- base ---------- */
 *, *::before, *::after { box-sizing: border-box; }
@@ -157,7 +158,7 @@ code {
 .brand { display: flex; flex-direction: column; line-height: 1.25; flex: none; }
 .brand-mark { font-family: var(--font-display); font-weight: 700; letter-spacing: .16em; font-size: 11px; color: var(--amber); }
 .brand-name { font-weight: 900; font-size: var(--fs-base); }
-.nav ol { list-style: none; margin: 0 0 0 auto; padding: 0; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.nav ol { list-style: none; margin: 0 0 0 auto; padding: 6px; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; scroll-padding-inline: 6px; }   /* 间距与内边距都大于焦点环外伸的 5px：横向滚动的列表会裁掉伸出内容框的焦点环，也不让焦点环压到相邻链接；scroll-padding 让键盘聚焦时滚到连焦点环一起可见 */
 .nav ol a { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: var(--h-nav-link); padding: 0 var(--sp-3); border-radius: var(--r-sm); color: var(--dim); font-size: var(--fs-sm); white-space: nowrap; transition: color var(--dur) var(--ease), background var(--dur) var(--ease); }
 .nav ol a .n { font-family: var(--font-display); font-size: 11px; color: var(--faint); }
 .nav ol a.active { color: var(--ink); }
