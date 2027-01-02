@@ -410,7 +410,6 @@ html {
 }
 @media (pointer: coarse) {
   .tray-chip, .compare-check { min-height: 44px; }
-  .nav { background: var(--void); }
 }
 .totop.fixed { bottom: max(var(--sp-4), env(safe-area-inset-bottom)); right: max(var(--sp-4), env(safe-area-inset-right)); }
 .tray-acts .totop { margin-right: auto; }

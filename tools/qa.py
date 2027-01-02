@@ -198,6 +198,8 @@ async def audit_width(b, w, h=900):
     # Google Fonts sheet is refused. It comes from the checker, not the page, so it is not counted.
     pg.on("console", lambda m: errs.append(m.text) if m.type == "error" and not ("fonts.googleapis.com" in m.text and "connect-src" in m.text) else None)
     await pg.goto(URL); await settle(pg)
+    if not await pg.locator(".nav").evaluate("nav => getComputedStyle(nav).backgroundColor === getComputedStyle(document.body).backgroundColor"):
+        fail("nav", f"{w}px · sticky header must use the opaque page background")
     t = await pg.evaluate(TEXT_JS)
     print("1 text"); [fail("text", x) for x in t["text"]]; [fail("small", x) for x in t["small"]]; [fail("orphan", x) for x in t["orphans"]]; [fail("css glyph", x) for x in t["cssGlyphs"]]; [fail("mixed-font numerals", x) for x in t["mixedNum"]]
     s = await pg.evaluate(SIZES_JS)
